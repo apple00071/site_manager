@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
     try {
         const { user, error: authError } = await getAuthUser();

@@ -170,13 +170,14 @@ export function generatePaymentReceiptPDF(payment: PaymentReceiptData): jsPDF {
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(245, 197, 24); // Amber Gold
-  doc.text('Apple Interiors', 190, 20, { align: 'right' });
+  doc.text('Apple Interiors', 190, 18, { align: 'right' });
 
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(210, 210, 210);
-  doc.text(`${branchDetails.headerLocation} - ${branchDetails.name === 'AS Rao Nagar' ? '500062' : '500072'}`, 190, 25.5, { align: 'right' });
-  doc.text(branchDetails.phoneDisplay, 190, 30.5, { align: 'right' });
+  doc.text(branchDetails.addressLine1, 190, 22.5, { align: 'right' });
+  doc.text(branchDetails.addressLine2, 190, 26.5, { align: 'right' });
+  doc.text(branchDetails.phoneDisplay, 190, 31, { align: 'right' });
   doc.text(branchDetails.website, 190, 35.5, { align: 'right' });
 
   // 2. RECEIPT TITLE

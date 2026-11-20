@@ -109,14 +109,15 @@ export function generateBoqPDF(options: BoqPdfOptions): void {
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(245, 197, 24); // Amber Gold
-    doc.text('APPLE INTERIORS', pageWidth - margin - 3, 19, { align: 'right' });
+    doc.text('APPLE INTERIORS', pageWidth - margin - 3, 17, { align: 'right' });
 
-    doc.setFontSize(7.5);
+    doc.setFontSize(7);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(210, 210, 210);
-    doc.text(branchDetails.headerLocation, pageWidth - margin - 3, 24, { align: 'right' });
-    doc.text(branchDetails.phoneDisplay, pageWidth - margin - 3, 29, { align: 'right' });
-    doc.text(branchDetails.website, pageWidth - margin - 3, 34, { align: 'right' });
+    doc.text(branchDetails.addressLine1, pageWidth - margin - 3, 21.5, { align: 'right' });
+    doc.text(branchDetails.addressLine2, pageWidth - margin - 3, 25.5, { align: 'right' });
+    doc.text(branchDetails.phoneDisplay, pageWidth - margin - 3, 29.5, { align: 'right' });
+    doc.text(branchDetails.website, pageWidth - margin - 3, 33.5, { align: 'right' });
 
     // 3. DOCUMENT TITLE & DATE
     doc.setFontSize(12);
@@ -384,14 +385,15 @@ export function generateLaminatePDF(options: LaminatePdfOptions): void {
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(245, 197, 24);
-    doc.text('APPLE INTERIORS', pageWidth - margin - 3, 19, { align: 'right' });
+    doc.text('APPLE INTERIORS', pageWidth - margin - 3, 17, { align: 'right' });
 
-    doc.setFontSize(7.5);
+    doc.setFontSize(7);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(210, 210, 210);
-    doc.text(branchDetails.headerLocation, pageWidth - margin - 3, 24, { align: 'right' });
-    doc.text(branchDetails.phoneDisplay, pageWidth - margin - 3, 29, { align: 'right' });
-    doc.text(branchDetails.website, pageWidth - margin - 3, 34, { align: 'right' });
+    doc.text(branchDetails.addressLine1, pageWidth - margin - 3, 21.5, { align: 'right' });
+    doc.text(branchDetails.addressLine2, pageWidth - margin - 3, 25.5, { align: 'right' });
+    doc.text(branchDetails.phoneDisplay, pageWidth - margin - 3, 29.5, { align: 'right' });
+    doc.text(branchDetails.website, pageWidth - margin - 3, 33.5, { align: 'right' });
 
     // 3. DOCUMENT TITLE & DATE
     doc.setFontSize(12);

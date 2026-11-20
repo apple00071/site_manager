@@ -11,12 +11,9 @@ const isDev = process.env.NODE_ENV !== 'production';
 const missingServerEnvMessage =
   'Missing Supabase environment variables. Please set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.';
 
+// Warn instead of throwing at top-level to prevent Next.js build crashes
 if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
-  if (isDev) {
-    console.warn(missingServerEnvMessage);
-  } else {
-    throw new Error(missingServerEnvMessage);
-  }
+  console.warn(missingServerEnvMessage);
 }
 
 export const supabaseAdmin = supabaseUrl && supabaseServiceKey

@@ -12,6 +12,8 @@ import { compressImage, uploadFile } from '@/lib/uploadUtils';
 import { generateBoqPDF, BoqPdfItem, generateLaminatePDF, LaminatePdfItem } from '@/lib/reports/boqPdfGenerator';
 import type { Project } from '@/components/projects/ProjectDetailsClient';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
+import { useBranch } from '@/contexts/BranchContext';
+import { isValidBranch } from '@/lib/branch-constants';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { SidePanel } from '@/components/ui/SidePanel';
 
@@ -166,6 +168,7 @@ function resolveSiteEngineer(proj?: Project | null) {
 }
 
 export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, project, activeSubTab, onSubTabChange }, ref) => {
+    const { currentBranch, userBranch } = useBranch();
     const { hasPermission } = useUserPermissions();
     const canCreate = hasPermission('boq.create');
     const canEdit = hasPermission('boq.edit');
@@ -980,6 +983,10 @@ export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, projec
             unit: it.unit
         }));
 
+        const activeBranch = (project?.branch && isValidBranch(project.branch))
+            ? project.branch
+            : (currentBranch !== 'all' ? currentBranch : userBranch);
+
         generateBoqPDF({
             siteName: exportSiteName || project?.title || 'Site Project',
             siteAddress: exportSiteAddress || project?.address || 'N/A',
@@ -989,7 +996,7 @@ export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, projec
             date: exportDate,
             vendorName: exportVendorName.trim() || null,
             items: pdfItems,
-            branch: project?.branch
+            branch: activeBranch
         });
 
         if (exportMarkOrdered) {
@@ -1113,6 +1120,10 @@ export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, projec
             unit: it.unit || 'Sheets'
         }));
 
+        const activeBranch = (project?.branch && isValidBranch(project.branch))
+            ? project.branch
+            : (currentBranch !== 'all' ? currentBranch : userBranch);
+
         generateLaminatePDF({
             siteName: exportSiteName || project?.title || 'Site Project',
             siteAddress: exportSiteAddress || project?.address || 'N/A',
@@ -1122,7 +1133,7 @@ export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, projec
             date: exportDate,
             vendorName: exportVendorName.trim() || null,
             items: pdfItems,
-            branch: project?.branch
+            branch: activeBranch
         });
 
         if (exportMarkOrdered) {

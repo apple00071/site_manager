@@ -45,7 +45,7 @@ const getProjectStatusConfig = (status?: string | null) => {
 
 export default function FinanceOverviewPage() {
   const { user } = useAuth();
-  const { currentBranch } = useBranch();
+  const { currentBranch, userBranch } = useBranch();
   const { hasPermission, isAdmin, isLoading: permLoading } = useUserPermissions();
   const { setTitle, setSubtitle } = useHeaderTitle();
   const { showToast } = useToast();
@@ -85,6 +85,17 @@ export default function FinanceOverviewPage() {
   const [editingBudgetProj, setEditingBudgetProj] = useState<{ id: string; title: string; currentBudget: number } | null>(null);
   const [newBudgetVal, setNewBudgetVal] = useState<string>('');
   const [savingBudget, setSavingBudget] = useState(false);
+
+  const handleDownloadReceipt = (p: any) => {
+    const effectiveBranch = (currentBranch !== 'all' ? currentBranch : (userBranch || (user as any)?.branch)) || p.project?.branch;
+    downloadPaymentReceiptPDF({
+      ...p,
+      project: {
+        ...p.project,
+        branch: effectiveBranch
+      }
+    });
+  };
 
   useEffect(() => {
     setTitle('Finance Overview');
@@ -516,7 +527,7 @@ export default function FinanceOverviewPage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => downloadPaymentReceiptPDF(p)}
+                            onClick={() => handleDownloadReceipt(p)}
                             title="Download Official Receipt (PDF)"
                             className="inline-flex items-center justify-center text-center gap-1.5 h-8 px-2.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors cursor-pointer"
                           >
@@ -622,7 +633,7 @@ export default function FinanceOverviewPage() {
                             <div className="inline-flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => downloadPaymentReceiptPDF(p)}
+                                onClick={() => handleDownloadReceipt(p)}
                                 title="Download Official Receipt PDF"
                                 className="inline-flex items-center justify-center text-center gap-1 h-7 px-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors cursor-pointer"
                               >

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
 import { useToast } from '@/components/ui/Toast';
 import { formatDateIST } from '@/lib/dateUtils';
@@ -41,6 +42,7 @@ export default function ProjectFinanceTab({
   onBudgetUpdated,
 }: ProjectFinanceTabProps) {
   const { user } = useAuth();
+  const { currentBranch, userBranch } = useBranch();
   const { hasPermission, isAdmin } = useUserPermissions();
   const { showToast } = useToast();
 
@@ -460,10 +462,15 @@ export default function ProjectFinanceTab({
                       <div className="inline-flex items-center justify-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => downloadPaymentReceiptPDF({
-                            ...p,
-                            project: { title: projectTitle, customer_name: customerName, branch: branch || p.project?.branch }
-                          })}
+                          onClick={() => {
+                            const activeBranch = (branch && branch !== 'all') 
+                              ? branch 
+                              : (currentBranch !== 'all' ? currentBranch : (userBranch || (user as any)?.branch || p.project?.branch));
+                            downloadPaymentReceiptPDF({
+                              ...p,
+                              project: { title: projectTitle, customer_name: customerName, branch: activeBranch }
+                            });
+                          }}
                           title="Download Official Receipt PDF"
                           className="inline-flex items-center justify-center text-center gap-1 h-7 px-2 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors cursor-pointer"
                         >

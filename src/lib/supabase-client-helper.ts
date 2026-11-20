@@ -10,13 +10,7 @@ const missingEnvMessage =
   'Missing Supabase environment variables. Please set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.';
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  if (isDev) {
-    // In development, warn but do not crash the entire app
-    console.warn(missingEnvMessage);
-  } else {
-    // In production, fail fast
-    throw new Error(missingEnvMessage);
-  }
+  console.warn(missingEnvMessage);
 } else {
   console.log('🔧 Supabase configuration ready');
 }
@@ -77,54 +71,48 @@ const customStorage = {
 let supabaseInstance: any;
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  if (isDev) {
-    const errorFactory = () => new Error(missingEnvMessage);
+  const errorFactory = () => new Error(missingEnvMessage);
 
-    supabaseInstance = {
-      auth: {
-        async getSession() {
-          const error = errorFactory();
-          console.warn(error.message);
-          return { data: { session: null }, error };
-        },
-        async getUser() {
-          const error = errorFactory();
-          console.warn(error.message);
-          return { data: { user: null }, error };
-        },
-        async signInWithPassword() {
-          const error = errorFactory();
-          console.warn(error.message);
-          return { data: null, error };
-        },
-        async signOut() {
-          const error = errorFactory();
-          console.warn(error.message);
-          return { error };
-        },
-        onAuthStateChange(callback: any) {
-          console.warn(missingEnvMessage);
-          // Return a mock subscription that does nothing
-          return {
-            data: {
-              subscription: {
-                unsubscribe: () => { },
-              },
-            },
-          };
-        },
-      },
-      from() {
+  supabaseInstance = {
+    auth: {
+      async getSession() {
         const error = errorFactory();
         console.warn(error.message);
-        throw error;
+        return { data: { session: null }, error };
       },
-    };
-  } else {
-    // In production this block is unreachable because we throw above,
-    // but keep the branch for type completeness.
-    throw new Error(missingEnvMessage);
-  }
+      async getUser() {
+        const error = errorFactory();
+        console.warn(error.message);
+        return { data: { user: null }, error };
+      },
+      async signInWithPassword() {
+        const error = errorFactory();
+        console.warn(error.message);
+        return { data: null, error };
+      },
+      async signOut() {
+        const error = errorFactory();
+        console.warn(error.message);
+        return { error };
+      },
+      onAuthStateChange(callback: any) {
+        console.warn(missingEnvMessage);
+        // Return a mock subscription that does nothing
+        return {
+          data: {
+            subscription: {
+              unsubscribe: () => { },
+            },
+          },
+        };
+      },
+    },
+    from() {
+      const error = errorFactory();
+      console.warn(error.message);
+      throw error;
+    },
+  };
 } else {
   supabaseInstance = createClient(supabaseUrl as string, supabaseAnonKey as string, {
     auth: {

@@ -15,6 +15,8 @@ export interface BranchDetails {
   phoneDisplay: string;
   phones: string[];
   address: string;
+  addressLine1: string;
+  addressLine2: string;
   fullAddress: string;
   website: string;
   headerLocation: string;
@@ -28,6 +30,8 @@ export const BRANCH_DETAILS: Record<Branch, BranchDetails> = {
     phoneDisplay: '+91 9603 9603 37 · +91 91606 77899',
     phones: ['+91 9603 9603 37', '+91 91606 77899'],
     address: 'Opp. Pillar No. C1730, Kukatpally, Hyderabad - 500072',
+    addressLine1: 'Opp. Pillar No. C1730,',
+    addressLine2: 'Kukatpally, Hyderabad - 500072',
     fullAddress: 'Opp. Pillar No. C1730, Kukatpally, Hyderabad, Telangana 500072',
     website: 'www.appleinteriors.in',
     headerLocation: 'Kukatpally, Hyderabad',
@@ -39,6 +43,8 @@ export const BRANCH_DETAILS: Record<Branch, BranchDetails> = {
     phoneDisplay: '+91 9912 368 368 · +91 90100 94082',
     phones: ['+91 9912 368 368', '+91 90100 94082'],
     address: 'LIG-B-219, Anupuram Colony, AS Rao Nagar, Secunderabad, Telangana 500062',
+    addressLine1: 'LIG-B-219, Anupuram Colony,',
+    addressLine2: 'AS Rao Nagar, Secunderabad - 500062',
     fullAddress: 'LIG-B-219, Anupuram Colony, AS Rao Nagar, Secunderabad, Telangana 500062',
     website: 'www.appleinteriors.in',
     headerLocation: 'AS Rao Nagar, Secunderabad',
@@ -48,6 +54,24 @@ export const BRANCH_DETAILS: Record<Branch, BranchDetails> = {
 export function getBranchDetails(branch?: string | null): BranchDetails {
   if (branch && isValidBranch(branch)) {
     return BRANCH_DETAILS[branch];
+  }
+  // Fallback to active logged-in branch from client environment
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('active_branch');
+      if (isValidBranch(saved)) {
+        return BRANCH_DETAILS[saved];
+      }
+    } catch {}
+    try {
+      const match = document.cookie.match(/(?:^|;\s*)active_branch=([^;]+)/);
+      if (match && match[1]) {
+        const decoded = decodeURIComponent(match[1]);
+        if (isValidBranch(decoded)) {
+          return BRANCH_DETAILS[decoded];
+        }
+      }
+    } catch {}
   }
   return BRANCH_DETAILS[DEFAULT_BRANCH];
 }
