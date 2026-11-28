@@ -61,7 +61,7 @@ const getNotificationUrl = (
     ti.includes('quotation') ||
     ti.includes('lead')
   ) {
-    return relatedId ? `${baseUrl}/crm?leadId=${relatedId}` : `${baseUrl}/crm`;
+    return relatedId ? `${baseUrl}/crm?tab=log&leadId=${relatedId}` : `${baseUrl}/crm?tab=log`;
   }
 
   // 3. Tasks
@@ -484,6 +484,9 @@ export function OptimizedNotificationBell() {
     const url = getNotificationUrl(notification.type, notification.related_id, notification.related_type, notification.title, notification.message);
     if (url) {
       router.push(url);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('notification_navigated', { detail: { url, notification } }));
+      }
     }
 
     setIsOpen(false);
@@ -646,7 +649,7 @@ export function OptimizedNotificationBell() {
                                 }}
                                 className="text-xs font-semibold text-yellow-800 bg-yellow-100 hover:bg-yellow-200 px-2 py-0.5 rounded transition-colors inline-flex items-center gap-1"
                               >
-                                {notification.related_type === 'crm_quotation' || notification.related_type === 'crm' ? 'Open Quotation' : (notification.type.includes('leave') || (notification.title && notification.title.toLowerCase().includes('leave')) ? 'Review Leave' : 'View Details')} →
+                                {notification.related_type === 'crm_quotation' || notification.related_type === 'crm' || (notification.title && (notification.title.toLowerCase().includes('quotation') || notification.title.toLowerCase().includes('lead'))) ? 'View in Quotation Log' : (notification.type.includes('leave') || (notification.title && notification.title.toLowerCase().includes('leave')) ? 'Review Leave' : 'View Details')} →
                               </button>
                             )}
                           </div>

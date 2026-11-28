@@ -139,7 +139,15 @@ export default function CRMPage() {
     };
   }, [setTitle, setSubtitle]);
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'log'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'log'>(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('tab') === 'log' || p.get('tab') === 'quotations' || p.get('leadId')) {
+        return 'log';
+      }
+    }
+    return 'dashboard';
+  });
   const [leads, setLeads] = useState<Lead[]>([]);
   const [quotationLead, setQuotationLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
@@ -789,10 +797,19 @@ export default function CRMPage() {
           const params = new URLSearchParams(window.location.search);
           const urlLeadId = params.get('leadId');
           const urlSearch = params.get('search');
+          const urlTab = params.get('tab');
+          if (urlTab === 'log' || urlTab === 'quotations' || urlLeadId) {
+            setActiveTab('log');
+          }
           if (urlLeadId) {
             const target = loadedLeads.find((l: Lead) => l.id === urlLeadId);
             if (target) {
-              setQuotationLead(target);
+              const openBuilder = params.get('builder') === '1' || params.get('builder') === 'true';
+              if (openBuilder) {
+                setQuotationLead(target);
+              } else {
+                setSearchQuery(target.ref_no || target.client_name || '');
+              }
             }
           } else if (urlSearch) {
             setSearchQuery(urlSearch);
@@ -823,6 +840,37 @@ export default function CRMPage() {
     window.addEventListener('branch_changed', handleBranchChange);
     return () => window.removeEventListener('branch_changed', handleBranchChange);
   }, [fetchLeads]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleRouteNotification = (event?: any) => {
+      const params = new URLSearchParams(window.location.search);
+      const urlLeadId = params.get('leadId') || (event?.detail?.notification?.related_id);
+      const urlTab = params.get('tab');
+      if (urlTab === 'log' || urlTab === 'quotations' || urlLeadId) {
+        setActiveTab('log');
+      }
+      if (urlLeadId && leads.length > 0) {
+        const target = leads.find((l: Lead) => l.id === urlLeadId);
+        if (target) {
+          const openBuilder = params.get('builder') === '1' || params.get('builder') === 'true';
+          if (openBuilder) {
+            setQuotationLead(target);
+          } else {
+            setSearchQuery(target.ref_no || target.client_name || '');
+          }
+        }
+      }
+    };
+
+    window.addEventListener('notification_navigated', handleRouteNotification);
+    window.addEventListener('popstate', handleRouteNotification);
+    return () => {
+      window.removeEventListener('notification_navigated', handleRouteNotification);
+      window.removeEventListener('popstate', handleRouteNotification);
+    };
+  }, [leads]);
 
   useEffect(() => {
     let isMounted = true;

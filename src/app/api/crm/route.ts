@@ -438,7 +438,7 @@ export async function PUT(request: NextRequest) {
     // Guard against modifying Approved leads without crm.edit_approved permission
     const { data: currentLeads } = await supabaseAdmin
       .from('quotation_leads')
-      .select('id, status, remarks, quote_value, approved_value, branch')
+      .select('id, client_name, ref_no, site_project, status, remarks, quote_value, approved_value, branch, created_by')
       .in('id', ids);
 
     const hasApprovedLead = currentLeads?.some((l: any) => l.status === 'Approved');
@@ -548,25 +548,30 @@ export async function PUT(request: NextRequest) {
 
     // Notify creator & admins when quotation lead is approved
     try {
-      if (updateFields.status === 'Approved') {
-        const leadBranch = currentLeads?.[0]?.branch || (user as any).branch;
-        const adminIds = await NotificationService.getAdminAndHrUserIds(leadBranch);
-        const notifyTargetIds = new Set<string>(adminIds);
-        if (currentLeads?.[0]?.created_by) {
-          notifyTargetIds.add(currentLeads[0].created_by);
-        }
-        notifyTargetIds.delete(user.id);
+      if (updateFields.status === 'Approved' && currentLeads && currentLeads.length > 0) {
+        for (const targetLead of currentLeads) {
+          const leadBranch = targetLead.branch || (user as any).branch;
+          const adminIds = await NotificationService.getAdminAndHrUserIds(leadBranch);
+          const notifyTargetIds = new Set<string>(adminIds);
+          if (targetLead.created_by) {
+            notifyTargetIds.add(targetLead.created_by);
+          }
+          notifyTargetIds.delete(user.id);
 
-        for (const recipientId of Array.from(notifyTargetIds)) {
-          await NotificationService.createNotification({
-            userId: recipientId,
-            title: 'Quotation Approved',
-            message: `Quotation for "${currentLeads?.[0]?.client_name || 'Client'}" has been approved.`,
-            type: 'general',
-            relatedId: currentLeads?.[0]?.id,
-            relatedType: 'crm_quotation',
-            metadata: { leadId: currentLeads?.[0]?.id }
-          });
+          const clientName = targetLead.client_name || updateFields.client_name || 'Customer';
+          const leadRef = targetLead.ref_no ? ` (${targetLead.ref_no})` : '';
+
+          for (const recipientId of Array.from(notifyTargetIds)) {
+            await NotificationService.createNotification({
+              userId: recipientId,
+              title: 'Quotation Approved',
+              message: `Quotation for "${clientName}"${leadRef} has been approved.`,
+              type: 'general',
+              relatedId: targetLead.id,
+              relatedType: 'crm_quotation',
+              metadata: { leadId: targetLead.id }
+            });
+          }
         }
       }
     } catch (notifErr) {
