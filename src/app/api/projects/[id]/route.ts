@@ -18,6 +18,7 @@ const isBuildContext = process.env.NEXT_PHASE === 'phase-production-build';
 const updateProjectSchema = z.object({
     // Project Info
     title: z.string().min(2).optional(),
+    branch: z.enum(['Kukatpally', 'AS Rao Nagar']).optional(),
     description: z.string().nullable().optional(),
     status: z.string().optional(),
     workflow_stage: z.string().nullable().optional(),

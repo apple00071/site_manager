@@ -22,6 +22,7 @@ import {
   FiFileText
 } from 'react-icons/fi';
 import { downloadPaymentReceiptPDF } from '@/lib/reports/paymentReceiptPdfGenerator';
+import { resolveDocumentBranch } from '@/lib/branch-constants';
 import { TbCurrencyRupee } from 'react-icons/tb';
 
 interface ProjectFinanceTabProps {
@@ -463,9 +464,12 @@ export default function ProjectFinanceTab({
                         <button
                           type="button"
                           onClick={() => {
-                            const activeBranch = (branch && branch !== 'all') 
-                              ? branch 
-                              : (currentBranch !== 'all' ? currentBranch : (userBranch || (user as any)?.branch || p.project?.branch));
+                            const activeBranch = resolveDocumentBranch({
+                              itemBranch: p.project?.branch || branch,
+                              currentBranch,
+                              userBranch,
+                              isAdmin,
+                            });
                             downloadPaymentReceiptPDF({
                               ...p,
                               project: { title: projectTitle, customer_name: customerName, branch: activeBranch }
@@ -540,6 +544,7 @@ export default function ProjectFinanceTab({
         projectId={projectId}
         projectTitle={projectTitle}
         customerName={customerName}
+        branch={resolveDocumentBranch({ itemBranch: branch, currentBranch, userBranch, isAdmin })}
         onSuccess={() => {
           loadProjectFinances();
           if (onBudgetUpdated) {

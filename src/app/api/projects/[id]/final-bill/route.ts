@@ -22,7 +22,7 @@ export async function GET(
     // 1. Fetch project details
     const { data: project, error: projErr } = await supabaseAdmin
       .from('projects')
-      .select('id, title, customer_name, project_budget, status, project_notes, address, area_sqft')
+      .select('id, title, customer_name, project_budget, status, project_notes, address, area_sqft, branch')
       .eq('id', projectId)
       .single();
 
@@ -54,7 +54,7 @@ export async function GET(
       const refNum = parseInt(rawRef.split('/').pop() || rawRef, 10);
       const { data: leadByRef } = await supabaseAdmin
         .from('quotation_leads')
-        .select('id, ref_no, client_name, site_project, quote_value, approved_value, status')
+        .select('id, ref_no, client_name, site_project, quote_value, approved_value, status, branch')
         .or(`ref_no.eq.${rawRef},ref_no.ilike.%${refNum || rawRef}%`)
         .maybeSingle();
       if (leadByRef) matchedLead = leadByRef;
@@ -67,7 +67,7 @@ export async function GET(
 
       const { data: candidateLeads } = await supabaseAdmin
         .from('quotation_leads')
-        .select('id, ref_no, client_name, site_project, quote_value, approved_value, status')
+        .select('id, ref_no, client_name, site_project, quote_value, approved_value, status, branch')
         .order('created_at', { ascending: false });
 
       if (candidateLeads && candidateLeads.length > 0) {

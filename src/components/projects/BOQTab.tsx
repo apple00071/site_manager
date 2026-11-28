@@ -13,7 +13,7 @@ import { generateBoqPDF, BoqPdfItem, generateLaminatePDF, LaminatePdfItem } from
 import type { Project } from '@/components/projects/ProjectDetailsClient';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
 import { useBranch } from '@/contexts/BranchContext';
-import { isValidBranch } from '@/lib/branch-constants';
+import { isValidBranch, resolveDocumentBranch } from '@/lib/branch-constants';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { SidePanel } from '@/components/ui/SidePanel';
 
@@ -168,7 +168,7 @@ function resolveSiteEngineer(proj?: Project | null) {
 }
 
 export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, project, activeSubTab, onSubTabChange }, ref) => {
-    const { currentBranch, userBranch } = useBranch();
+    const { currentBranch, userBranch, isAdmin } = useBranch();
     const { hasPermission } = useUserPermissions();
     const canCreate = hasPermission('boq.create');
     const canEdit = hasPermission('boq.edit');
@@ -983,9 +983,12 @@ export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, projec
             unit: it.unit
         }));
 
-        const activeBranch = (project?.branch && isValidBranch(project.branch))
-            ? project.branch
-            : (currentBranch !== 'all' ? currentBranch : userBranch);
+        const activeBranch = resolveDocumentBranch({
+            itemBranch: project?.branch,
+            currentBranch,
+            userBranch,
+            isAdmin,
+        });
 
         generateBoqPDF({
             siteName: exportSiteName || project?.title || 'Site Project',
@@ -1120,9 +1123,12 @@ export const BOQTab = forwardRef<BOQTabHandle, BOQTabProps>(({ projectId, projec
             unit: it.unit || 'Sheets'
         }));
 
-        const activeBranch = (project?.branch && isValidBranch(project.branch))
-            ? project.branch
-            : (currentBranch !== 'all' ? currentBranch : userBranch);
+        const activeBranch = resolveDocumentBranch({
+            itemBranch: project?.branch,
+            currentBranch,
+            userBranch,
+            isAdmin,
+        });
 
         generateLaminatePDF({
             siteName: exportSiteName || project?.title || 'Site Project',

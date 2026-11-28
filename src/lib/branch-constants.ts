@@ -77,6 +77,56 @@ export function getBranchDetails(branch?: string | null): BranchDetails {
 }
 
 /**
+ * Resolves the appropriate branch for documents/reports/invoices/receipts:
+ * 1. If admin/user has an active branch selected ('AS Rao Nagar' or 'Kukatpally', not 'all'), use it.
+ * 2. If non-admin user is logged in, strictly enforce their assigned userBranch.
+ * 3. If item/project/lead has an explicit valid branch ('AS Rao Nagar' or 'Kukatpally'), use it.
+ * 4. Fallback to client localStorage/cookie or DEFAULT_BRANCH.
+ */
+export function resolveDocumentBranch(options?: {
+  itemBranch?: string | null;
+  currentBranch?: string | null;
+  userBranch?: string | null;
+  isAdmin?: boolean;
+}): Branch {
+  // 1. Explicit active branch selection (from admin top bar or employee locked branch)
+  if (options?.currentBranch && options.currentBranch !== 'all' && isValidBranch(options.currentBranch)) {
+    return options.currentBranch;
+  }
+
+  // 2. Non-admin users are strictly bound to their assigned branch
+  if (options?.isAdmin === false && options?.userBranch && isValidBranch(options.userBranch)) {
+    return options.userBranch;
+  }
+
+  // 3. Project or item explicit branch
+  if (options?.itemBranch && isValidBranch(options.itemBranch)) {
+    return options.itemBranch;
+  }
+
+  // 4. User branch
+  if (options?.userBranch && isValidBranch(options.userBranch)) {
+    return options.userBranch;
+  }
+
+  // 5. Client active_branch storage fallback
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('active_branch');
+      if (isValidBranch(saved)) return saved;
+    } catch {}
+    try {
+      const match = document.cookie.match(/(?:^|;\s*)active_branch=([^;]+)/);
+      if (match && match[1] && isValidBranch(decodeURIComponent(match[1]))) {
+        return decodeURIComponent(match[1]) as Branch;
+      }
+    } catch {}
+  }
+
+  return DEFAULT_BRANCH;
+}
+
+/**
  * Resolves whether a user is a Super Admin based purely on role & designation.
  * - Real system admins have role strictly 'admin' (Aravind & Pavan).
  * - Changing 'Admin HR' to 'HR' keeps HR users scoped to their branch without admin privileges.

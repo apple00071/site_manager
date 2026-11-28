@@ -323,6 +323,17 @@ export function EditProjectModal({ isOpen, onClose, onSave, section, initialData
                                     />
                                 </div>
                                 <div className="col-span-1">
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Branch</label>
+                                    <CustomDropdown
+                                        value={formData.branch || 'Kukatpally'}
+                                        onChange={(val) => handleChange('branch', val)}
+                                        options={[
+                                            { id: 'Kukatpally', title: 'Kukatpally' },
+                                            { id: 'AS Rao Nagar', title: 'AS Rao Nagar' }
+                                        ]}
+                                    />
+                                </div>
+                                <div className="col-span-1">
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
                                     <CustomDatePicker
                                         value={formData.start_date ? formData.start_date.split('T')[0] : ''}

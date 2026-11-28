@@ -16,7 +16,9 @@ import {
   FiDownload
 } from 'react-icons/fi';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
+import { useBranch } from '@/contexts/BranchContext';
 import { generateRequirementPDF } from '@/lib/reports/requirementPdfGenerator';
+import { resolveDocumentBranch } from '@/lib/branch-constants';
 
 interface CRMQuotationItem {
   id: string;
@@ -70,6 +72,7 @@ export function RequirementTab({
   onSubTabChange
 }: RequirementTabProps) {
   const { hasPermission, isAdmin } = useUserPermissions();
+  const { currentBranch, userBranch } = useBranch();
   const canEdit = isAdmin || hasPermission('requirements.edit') || hasPermission('projects.edit');
 
   const [loading, setLoading] = useState(true);
@@ -228,7 +231,12 @@ export function RequirementTab({
       sections: groupedSections,
       materialSpecs: crmQuotation.material_specs,
       fileName: (projectInfo?.title || projectName || crmQuotation.lead.client_name || 'Project').replace(/\s+/g, '_'),
-      branch: projectInfo?.branch || crmQuotation.lead?.branch,
+      branch: resolveDocumentBranch({
+        itemBranch: projectInfo?.branch || crmQuotation.lead?.branch,
+        currentBranch,
+        userBranch,
+        isAdmin,
+      }),
     });
   };
 

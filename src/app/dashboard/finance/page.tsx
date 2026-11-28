@@ -11,6 +11,7 @@ import { formatDateIST } from '@/lib/dateUtils';
 import RecordPaymentModal from '@/components/finance/RecordPaymentModal';
 import RecordExpenseModal from '@/components/finance/RecordExpenseModal';
 import { downloadPaymentReceiptPDF } from '@/lib/reports/paymentReceiptPdfGenerator';
+import { resolveDocumentBranch } from '@/lib/branch-constants';
 import {
   FiPlus,
   FiSearch,
@@ -87,7 +88,12 @@ export default function FinanceOverviewPage() {
   const [savingBudget, setSavingBudget] = useState(false);
 
   const handleDownloadReceipt = (p: any) => {
-    const effectiveBranch = (currentBranch !== 'all' ? currentBranch : (userBranch || (user as any)?.branch)) || p.project?.branch;
+    const effectiveBranch = resolveDocumentBranch({
+      itemBranch: p.project?.branch,
+      currentBranch,
+      userBranch,
+      isAdmin,
+    });
     downloadPaymentReceiptPDF({
       ...p,
       project: {

@@ -19,6 +19,8 @@ import {
   FinalBillItem,
   downloadFinalBillPDF
 } from '@/lib/reports/finalBillPdfGenerator';
+import { useBranch } from '@/contexts/BranchContext';
+import { resolveDocumentBranch } from '@/lib/branch-constants';
 
 interface FinalBillModalProps {
   isOpen: boolean;
@@ -26,6 +28,7 @@ interface FinalBillModalProps {
   projectId: string;
   projectTitle?: string;
   customerName?: string | null;
+  branch?: string | null;
   onSuccess?: () => void;
 }
 
@@ -35,9 +38,11 @@ export default function FinalBillModal({
   projectId,
   projectTitle = '',
   customerName = null,
+  branch: propBranch = null,
   onSuccess,
 }: FinalBillModalProps) {
   const { showToast } = useToast();
+  const { currentBranch, userBranch, isAdmin } = useBranch();
 
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -236,10 +241,16 @@ export default function FinalBillModal({
 
   // Download PDF handler
   const handleDownloadPDF = () => {
+    const effectiveBranch = resolveDocumentBranch({
+      itemBranch: branch || propBranch,
+      currentBranch,
+      userBranch,
+      isAdmin,
+    });
     downloadFinalBillPDF({
       projectTitle,
       customerName,
-      branch,
+      branch: effectiveBranch,
       items,
       subtotal,
       discountType,
