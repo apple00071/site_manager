@@ -185,9 +185,9 @@ export function POViewModal({ po, onClose, onUpdateStatus, projectAddress }: POV
                             />
                             <h2 className="font-bold text-gray-900">APPLE INTERIORS</h2>
                             <p className="text-sm text-gray-500 whitespace-pre-line text-right">
-                                H.NO.12-6-36/4/11, OPPOSITE TO KUKATPALLY BUS DEPOT,<br />
-                                KUKATPALLY, HYDERABAD, Medchal - Malkajgiri,<br />
-                                Telangana, 500072
+                                Maneesh Enclave, 1st floor, Bhagya Nagar Phase 3,<br />
+                                Sreenivasa Nagar, Kukatpally, Hyderabad,<br />
+                                Telangana 500085
                             </p>
                             <p className="text-sm text-gray-500 font-medium mt-1">GST: 36ARVPB2384E1ZO</p>
                         </div>
