@@ -19,6 +19,7 @@ const nextConfig = {
   // Experimental features to help with hydration
   experimental: {
     optimizePackageImports: ['react-icons'],
+    agentUpgrade: 'security',
   },
 
   // Server external packages (moved from experimental in Next.js 16)
