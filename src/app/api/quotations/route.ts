@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
+import { calculateQuotationTotals } from '@/lib/quotationTotals';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json();
-  const { lead_id, items, discount_type, discount_value, gst_rate, gst_amount, notes, material_specs } = body;
+  const { lead_id, items, discount_type, discount_value, gst_rate, waive_gst, notes, material_specs } = body;
 
   if (!lead_id || !Array.isArray(items)) {
     return NextResponse.json({ error: 'lead_id and items required' }, { status: 400 });
@@ -74,18 +75,21 @@ export async function POST(request: NextRequest) {
 
   const nextVersion = existing && existing.length > 0 ? existing[0].version + 1 : 1;
 
-  // Compute totals
+  // Compute totals (GST added on subtotal first, then discount applied on Subtotal + GST)
   const subtotal = items.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
   const discType = discount_type || 'none';
   const discVal = Number(discount_value) || 0;
-  let taxableAmount = subtotal;
-  if (discType === 'percent') taxableAmount = subtotal - (subtotal * discVal) / 100;
-  else if (discType === 'flat') taxableAmount = subtotal - discVal;
-  taxableAmount = Math.max(0, taxableAmount);
-
   const gstR = Number(gst_rate) || 0;
-  const gstAmt = gst_amount !== undefined && gst_amount !== null ? Number(gst_amount) : (gstR > 0 ? Math.round((taxableAmount * gstR) / 100) : 0);
-  const finalAmount = Math.max(0, taxableAmount + gstAmt);
+  const isWaiveGst = Boolean(waive_gst || material_specs?._waive_gst);
+  const totals = calculateQuotationTotals(subtotal, discType, discVal, gstR, isWaiveGst);
+  const gstAmt = totals.gstAmount;
+  const finalAmount = totals.finalAmount;
+
+  const persistedSpecs = material_specs
+    ? { ...material_specs, ...(isWaiveGst ? { _waive_gst: true } : {}) }
+    : isWaiveGst
+      ? { _waive_gst: true }
+      : null;
 
   if (finalAmount <= 0) {
     return NextResponse.json({ error: 'Cannot save quotation: Total quotation amount must be greater than ₹0.' }, { status: 400 });
@@ -104,7 +108,7 @@ export async function POST(request: NextRequest) {
       gst_amount: gstAmt,
       final_amount: finalAmount,
       notes: notes || '',
-      material_specs: material_specs || null,
+      material_specs: persistedSpecs,
       created_by: user.id,
     })
     .select()
@@ -162,7 +166,7 @@ export async function PUT(request: NextRequest) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json();
-  const { id, lead_id, items, discount_type, discount_value, gst_rate, gst_amount, notes, material_specs } = body;
+  const { id, lead_id, items, discount_type, discount_value, gst_rate, waive_gst, notes, material_specs } = body;
 
   if (!id || !lead_id || !Array.isArray(items)) {
     return NextResponse.json({ error: 'id, lead_id and items required' }, { status: 400 });
@@ -178,18 +182,21 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: check.error }, { status: 403 });
   }
 
-  // Compute totals
+  // Compute totals (GST added on subtotal first, then discount applied on Subtotal + GST)
   const subtotal = items.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
   const discType = discount_type || 'none';
   const discVal = Number(discount_value) || 0;
-  let taxableAmount = subtotal;
-  if (discType === 'percent') taxableAmount = subtotal - (subtotal * discVal) / 100;
-  else if (discType === 'flat') taxableAmount = subtotal - discVal;
-  taxableAmount = Math.max(0, taxableAmount);
-
   const gstR = Number(gst_rate) || 0;
-  const gstAmt = gst_amount !== undefined && gst_amount !== null ? Number(gst_amount) : (gstR > 0 ? Math.round((taxableAmount * gstR) / 100) : 0);
-  const finalAmount = Math.max(0, taxableAmount + gstAmt);
+  const isWaiveGst = Boolean(waive_gst || material_specs?._waive_gst);
+  const totals = calculateQuotationTotals(subtotal, discType, discVal, gstR, isWaiveGst);
+  const gstAmt = totals.gstAmount;
+  const finalAmount = totals.finalAmount;
+
+  const persistedSpecs = material_specs
+    ? { ...material_specs, ...(isWaiveGst ? { _waive_gst: true } : {}) }
+    : isWaiveGst
+      ? { _waive_gst: true }
+      : null;
 
   if (finalAmount <= 0) {
     return NextResponse.json({ error: 'Cannot save quotation: Total quotation amount must be greater than ₹0.' }, { status: 400 });
@@ -206,7 +213,7 @@ export async function PUT(request: NextRequest) {
       gst_amount: gstAmt,
       final_amount: finalAmount,
       notes: notes || '',
-      material_specs: material_specs || null,
+      material_specs: persistedSpecs,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)

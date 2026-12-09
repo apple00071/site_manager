@@ -5,6 +5,7 @@ import { FiX, FiPlus, FiTrash2, FiPrinter, FiSave, FiChevronDown, FiChevronUp } 
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
 import { openQuotationPrint } from '@/lib/shareUtils';
+import { calculateQuotationTotals } from '@/lib/quotationTotals';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -158,6 +159,7 @@ export default function QuotationBuilder({ lead, onClose, onSaved }: Props) {
   const [discountValue, setDiscountValue] = useState('');
   const [gstRate, setGstRate] = useState<number>(0);
   const [customGstValue, setCustomGstValue] = useState<string>('');
+  const [waiveGst, setWaiveGst] = useState<boolean>(false);
   const [notes, setNotes] = useState('');
   const [materialSpecs, setMaterialSpecs] = useState<Record<string, string>>(DEFAULT_MATERIAL_SPECS);
 
@@ -213,7 +215,12 @@ export default function QuotationBuilder({ lead, onClose, onSaved }: Props) {
           setCustomGstValue('');
         }
         setNotes(latest.notes || '');
-        setMaterialSpecs(latest.material_specs || DEFAULT_MATERIAL_SPECS);
+        const rawSpecs = latest.material_specs || DEFAULT_MATERIAL_SPECS;
+        setWaiveGst(Boolean(rawSpecs?._waive_gst));
+        const cleanSpecs = Object.fromEntries(
+          Object.entries(rawSpecs).filter(([k]) => !k.startsWith('_'))
+        ) as Record<string, string>;
+        setMaterialSpecs(Object.keys(cleanSpecs).length > 0 ? cleanSpecs : DEFAULT_MATERIAL_SPECS);
 
         // Rebuild items from saved quotation (deduplicate and replace Quartz Top with Granite Top)
         const savedItems: QuotationItem[] = sanitizeItems(
@@ -264,7 +271,12 @@ export default function QuotationBuilder({ lead, onClose, onSaved }: Props) {
       setCustomGstValue('');
     }
     setNotes(selected.notes || '');
-    setMaterialSpecs(selected.material_specs || DEFAULT_MATERIAL_SPECS);
+    const rawSpecs = selected.material_specs || DEFAULT_MATERIAL_SPECS;
+    setWaiveGst(Boolean(rawSpecs?._waive_gst));
+    const cleanSpecs = Object.fromEntries(
+      Object.entries(rawSpecs).filter(([k]) => !k.startsWith('_'))
+    ) as Record<string, string>;
+    setMaterialSpecs(Object.keys(cleanSpecs).length > 0 ? cleanSpecs : DEFAULT_MATERIAL_SPECS);
 
     const savedItems: QuotationItem[] = sanitizeItems(
       (selected.quotation_items || [])
@@ -383,26 +395,22 @@ export default function QuotationBuilder({ lead, onClose, onSaved }: Props) {
   // ── Computed totals ───────────────────────────────────────────────────────
   const subtotal = useMemo(() => items.reduce((s, i) => s + i.amount, 0), [items]);
 
-  const discountAmount = useMemo(() => {
-    const v = parseFloat(discountValue) || 0;
-    if (discountType === 'percent') return (subtotal * v) / 100;
-    if (discountType === 'flat') return v;
-    return 0;
-  }, [subtotal, discountType, discountValue]);
-
-  const taxableAmount = Math.max(0, subtotal - discountAmount);
-
   const effectiveGstRate = useMemo(() => {
     if (gstRate === -1) return parseFloat(customGstValue) || 0;
     return gstRate;
   }, [gstRate, customGstValue]);
 
-  const gstAmount = useMemo(() => {
-    if (effectiveGstRate <= 0) return 0;
-    return (taxableAmount * effectiveGstRate) / 100;
-  }, [taxableAmount, effectiveGstRate]);
-
-  const finalAmount = Math.max(0, taxableAmount + gstAmount);
+  const {
+    gstAmount,
+    subtotalWithGst,
+    baseDiscountAmount,
+    waivedGstAmount,
+    discountAmount,
+    finalAmount,
+  } = useMemo(
+    () => calculateQuotationTotals(subtotal, discountType, discountValue, effectiveGstRate, waiveGst),
+    [subtotal, discountType, discountValue, effectiveGstRate, waiveGst]
+  );
 
   const sectionTotals = useMemo(() => {
     const map: Record<string, number> = {};
@@ -438,8 +446,12 @@ export default function QuotationBuilder({ lead, onClose, onSaved }: Props) {
         discount_value: parseFloat(discountValue) || 0,
         gst_rate: effectiveGstRate,
         gst_amount: gstAmount,
+        waive_gst: waiveGst,
         notes,
-        material_specs: materialSpecs,
+        material_specs: {
+          ...materialSpecs,
+          ...(waiveGst ? { _waive_gst: true } : {}),
+        },
       };
 
       if (isUpdate) {
@@ -1016,123 +1028,165 @@ export default function QuotationBuilder({ lead, onClose, onSaved }: Props) {
                 </tbody>
               </table>
 
-              {/* Discount */}
-              <div style={styles.discountBlock}>
-                <div style={styles.discountTitle}>Discount</div>
-                <div style={styles.discountRow}>
-                  <select
-                    style={{ ...styles.discountSelect, ...(isApprovedLocked ? { background: '#f5f5f5', cursor: 'default' } : {}) }}
-                    value={discountType}
-                    disabled={isApprovedLocked}
-                    onChange={e => setDiscountType(e.target.value as any)}
-                  >
-                    <option value="none">No discount</option>
-                    <option value="percent">Percentage (%)</option>
-                    <option value="flat">Flat amount (₹)</option>
-                  </select>
-                  {discountType !== 'none' && (
-                    <input
-                      style={{ ...styles.discountInput, ...(isApprovedLocked ? { background: '#f5f5f5', cursor: 'default' } : {}) }}
-                      type="number"
-                      placeholder={discountType === 'percent' ? 'e.g. 5' : 'e.g. 20000'}
-                      value={discountValue}
-                      readOnly={isApprovedLocked}
-                      onChange={e => setDiscountValue(e.target.value)}
-                    />
+              {/* GST Tax Configuration & Discount (Side-by-Side) */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+                {/* GST Tax Configuration */}
+                <div style={{ ...styles.discountBlock, marginBottom: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <div style={styles.discountTitle}>GST Tax Option</div>
+                    {effectiveGstRate > 0 && (
+                      <span style={{ fontSize: '11px', fontWeight: 600, color: '#16a34a' }}>
+                        {effectiveGstRate === 18 ? '9% CGST + 9% SGST' : `${effectiveGstRate}% GST`}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                    {[
+                      { label: 'None (0%)', val: 0 },
+                      { label: '5%', val: 5 },
+                      { label: '12%', val: 12 },
+                      { label: '18% (Standard)', val: 18 },
+                      { label: '28%', val: 28 },
+                      { label: 'Custom', val: -1 },
+                    ].map(opt => {
+                      const isSelected = gstRate === opt.val;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          disabled={isApprovedLocked}
+                          onClick={() => {
+                            if (isApprovedLocked) return;
+                            setGstRate(opt.val);
+                            if (opt.val !== -1) setCustomGstValue('');
+                          }}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '6px',
+                            border: isSelected ? '2px solid #f5c518' : '1px solid #e2e8f0',
+                            background: isSelected ? '#fffbeb' : '#f8fafc',
+                            color: isSelected ? '#92400e' : '#475569',
+                            fontWeight: isSelected ? 700 : 500,
+                            fontSize: '12px',
+                            cursor: isApprovedLocked ? 'default' : 'pointer',
+                            opacity: isApprovedLocked && !isSelected ? 0.6 : 1,
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {gstRate === -1 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+                      <input
+                        style={{ ...styles.discountInput, width: '120px', ...(isApprovedLocked ? { background: '#f5f5f5' } : {}) }}
+                        type="number"
+                        placeholder="Custom %"
+                        value={customGstValue}
+                        readOnly={isApprovedLocked}
+                        onChange={e => setCustomGstValue(e.target.value)}
+                      />
+                      <span style={{ fontSize: '12px', color: '#64748b' }}>% GST</span>
+                    </div>
                   )}
-                  {discountType !== 'none' && discountAmount > 0 && (
-                    <span style={styles.discountAmt}>− {fmt(discountAmount)}</span>
+                  {effectiveGstRate > 0 && gstAmount > 0 && (
+                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#16a34a', fontWeight: 600, display: 'flex', justifyContent: 'space-between' }}>
+                      <span>GST ({effectiveGstRate}%):</span>
+                      <span>+ {fmt(gstAmount)}</span>
+                    </div>
                   )}
                 </div>
-              </div>
 
-              {/* GST Tax Configuration */}
-              <div style={styles.discountBlock}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <div style={styles.discountTitle}>GST Tax Option</div>
-                  {effectiveGstRate > 0 && (
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#16a34a' }}>
-                      {effectiveGstRate === 18 ? '9% CGST + 9% SGST' : `${effectiveGstRate}% GST`}
-                    </span>
+                {/* Discount */}
+                <div style={{ ...styles.discountBlock, marginBottom: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <div style={{ ...styles.discountTitle, marginBottom: 0 }}>Discount (on Subtotal + GST)</div>
+                    {discountAmount > 0 && (
+                      <span style={styles.discountAmt}>− {fmt(discountAmount)}</span>
+                    )}
+                  </div>
+                  <div style={styles.discountRow}>
+                    <select
+                      style={{ ...styles.discountSelect, ...(isApprovedLocked ? { background: '#f5f5f5', cursor: 'default' } : {}) }}
+                      value={discountType}
+                      disabled={isApprovedLocked}
+                      onChange={e => setDiscountType(e.target.value as any)}
+                    >
+                      <option value="none">No discount</option>
+                      <option value="percent">Percentage (%)</option>
+                      <option value="flat">Flat amount (₹)</option>
+                    </select>
+                    {discountType !== 'none' && (
+                      <input
+                        style={{ ...styles.discountInput, ...(isApprovedLocked ? { background: '#f5f5f5', cursor: 'default' } : {}) }}
+                        type="number"
+                        placeholder={discountType === 'percent' ? 'e.g. 5' : 'e.g. 20000'}
+                        value={discountValue}
+                        readOnly={isApprovedLocked}
+                        onChange={e => setDiscountValue(e.target.value)}
+                      />
+                    )}
+                  </div>
+                  {effectiveGstRate > 0 && gstAmount > 0 && (
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginTop: '10px',
+                        padding: '6px 8px',
+                        borderRadius: '6px',
+                        background: waiveGst ? '#fef2f2' : '#ffffff',
+                        border: waiveGst ? '1px solid #fecaca' : '1px solid #e2e8f0',
+                        fontSize: '12px',
+                        color: waiveGst ? '#b91c1c' : '#475569',
+                        fontWeight: waiveGst ? 600 : 500,
+                        cursor: isApprovedLocked ? 'default' : 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={waiveGst}
+                        disabled={isApprovedLocked}
+                        onChange={e => setWaiveGst(e.target.checked)}
+                      />
+                      <span>Remove GST &amp; show as discount (+ {fmt(gstAmount)})</span>
+                    </label>
+                  )}
+                  {waiveGst && waivedGstAmount > 0 && baseDiscountAmount > 0 && (
+                    <div style={{ marginTop: '6px', fontSize: '11px', color: '#64748b' }}>
+                      Base Discount: {fmt(baseDiscountAmount)} + GST Waived: {fmt(waivedGstAmount)}
+                    </div>
                   )}
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                  {[
-                    { label: 'None (0%)', val: 0 },
-                    { label: '5%', val: 5 },
-                    { label: '12%', val: 12 },
-                    { label: '18% (Standard)', val: 18 },
-                    { label: '28%', val: 28 },
-                    { label: 'Custom', val: -1 },
-                  ].map(opt => {
-                    const isSelected = gstRate === opt.val;
-                    return (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        disabled={isApprovedLocked}
-                        onClick={() => {
-                          if (isApprovedLocked) return;
-                          setGstRate(opt.val);
-                          if (opt.val !== -1) setCustomGstValue('');
-                        }}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '6px',
-                          border: isSelected ? '2px solid #f5c518' : '1px solid #e2e8f0',
-                          background: isSelected ? '#fffbeb' : '#f8fafc',
-                          color: isSelected ? '#92400e' : '#475569',
-                          fontWeight: isSelected ? 700 : 500,
-                          fontSize: '12px',
-                          cursor: isApprovedLocked ? 'default' : 'pointer',
-                          opacity: isApprovedLocked && !isSelected ? 0.6 : 1,
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {gstRate === -1 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-                    <input
-                      style={{ ...styles.discountInput, width: '120px', ...(isApprovedLocked ? { background: '#f5f5f5' } : {}) }}
-                      type="number"
-                      placeholder="Custom %"
-                      value={customGstValue}
-                      readOnly={isApprovedLocked}
-                      onChange={e => setCustomGstValue(e.target.value)}
-                    />
-                    <span style={{ fontSize: '12px', color: '#64748b' }}>% GST</span>
-                  </div>
-                )}
-                {effectiveGstRate > 0 && gstAmount > 0 && (
-                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#16a34a', fontWeight: 600, display: 'flex', justifyContent: 'space-between' }}>
-                    <span>GST ({effectiveGstRate}%):</span>
-                    <span>+ {fmt(gstAmount)}</span>
-                  </div>
-                )}
               </div>
 
               {/* Final Breakdown */}
               <div style={styles.finalBlock}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
-                  {(discountAmount > 0 || effectiveGstRate > 0) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#888' }}>
-                      <span>Taxable Value:</span>
-                      <span>{fmt(taxableAmount)}</span>
-                    </div>
-                  )}
                   {effectiveGstRate > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#16a34a' }}>
-                      <span>GST ({effectiveGstRate}%):</span>
+                      <span>GST ({effectiveGstRate}% on Subtotal):</span>
                       <span>+ {fmt(gstAmount)}</span>
+                    </div>
+                  )}
+                  {effectiveGstRate > 0 && discountAmount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#aaa' }}>
+                      <span>Total (Incl. GST):</span>
+                      <span>{fmt(subtotalWithGst)}</span>
+                    </div>
+                  )}
+                  {discountAmount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#f87171' }}>
+                      <span>Discount{waiveGst && waivedGstAmount > 0 ? ' (Incl. GST Waived)' : ''}:</span>
+                      <span>− {fmt(discountAmount)}</span>
                     </div>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', paddingTop: (discountAmount > 0 || effectiveGstRate > 0) ? '6px' : '0', borderTop: (discountAmount > 0 || effectiveGstRate > 0) ? '1px solid rgba(255,255,255,0.15)' : 'none' }}>
                     <span style={styles.finalLabel}>
-                      Grand Total {effectiveGstRate > 0 ? `(Incl. ${effectiveGstRate}% GST)` : '(Excl. GST)'}
+                      Grand Total {effectiveGstRate > 0 && !waiveGst ? `(Incl. ${effectiveGstRate}% GST)` : '(Net Payable)'}
                     </span>
                     <span style={styles.finalAmount}>{fmt(finalAmount)}</span>
                   </div>

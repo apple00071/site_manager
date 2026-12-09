@@ -1,5 +1,6 @@
 import { LOGO_BASE64 } from './logoBase64';
 import { getBranchDetails } from '@/lib/branch-constants';
+import { calculateQuotationTotals } from '@/lib/quotationTotals';
 
 export function buildQuotationHtmlString(quotation: any, lead: any): string {
   const branchDetails = getBranchDetails(lead?.branch || quotation?.branch);
@@ -19,14 +20,14 @@ export function buildQuotationHtmlString(quotation: any, lead: any): string {
   const subtotal = quotation?.subtotal || lead?.quote_value || 0;
   const discType = quotation?.discount_type || 'none';
   const discVal = Number(quotation?.discount_value) || 0;
-  let discountAmt = 0;
-  if (discType === 'percent') discountAmt = (subtotal * discVal) / 100;
-  else if (discType === 'flat') discountAmt = discVal;
-  const taxableAmount = Math.max(0, subtotal - discountAmt);
   const gstRate = Number(quotation?.gst_rate) || 0;
-  const gstAmount = Number(quotation?.gst_amount) || (gstRate > 0 ? (taxableAmount * gstRate) / 100 : 0);
-  const finalAmount = quotation?.final_amount != null ? Number(quotation.final_amount) : Math.max(0, taxableAmount + gstAmount);
-  const hasDiscount = discType !== 'none' && (discVal > 0 || discountAmt > 0);
+  const waiveGst = Boolean(quotation?.material_specs?._waive_gst);
+  const totals = calculateQuotationTotals(subtotal, discType, discVal, gstRate, waiveGst);
+  const gstAmount = totals.gstAmount;
+  const subtotalWithGst = totals.subtotalWithGst;
+  const discountAmt = totals.discountAmount;
+  const finalAmount = quotation?.final_amount != null ? Number(quotation.final_amount) : totals.finalAmount;
+  const hasDiscount = discountAmt > 0;
   const hasGst = gstRate > 0 || gstAmount > 0;
 
   const fmt = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -175,26 +176,26 @@ export function buildQuotationHtmlString(quotation: any, lead: any): string {
                 <td style="width: 140px; text-align: right; padding: 4px 6px; font-weight: 600;">${fmt(subtotal)}</td>
               </tr>
             ` : ''}
-            ${hasDiscount ? `
-              <tr>
-                <td style="text-align: right; padding: 4px 6px; color: #e53e3e; font-weight: 600;">Discount ${discType === 'percent' ? `(${discVal}%)` : '(Flat)'}:</td>
-                <td style="width: 140px; text-align: right; padding: 4px 6px; color: #e53e3e; font-weight: 600;">-${fmt(discountAmt)}</td>
-              </tr>
-              ${hasGst ? `
-                <tr>
-                  <td style="text-align: right; padding: 4px 6px; font-weight: 600; color: #555;">Taxable Amount:</td>
-                  <td style="width: 140px; text-align: right; padding: 4px 6px; font-weight: 600; color: #555;">${fmt(taxableAmount)}</td>
-                </tr>
-              ` : ''}
-            ` : ''}
             ${hasGst ? `
               <tr>
                 <td style="text-align: right; padding: 4px 6px; color: #16a34a; font-weight: 600;">GST (${gstRate}%):</td>
                 <td style="width: 140px; text-align: right; padding: 4px 6px; color: #16a34a; font-weight: 600;">+${fmt(gstAmount)}</td>
               </tr>
+              ${hasDiscount ? `
+                <tr>
+                  <td style="text-align: right; padding: 4px 6px; font-weight: 600; color: #555;">Total (Incl. GST):</td>
+                  <td style="width: 140px; text-align: right; padding: 4px 6px; font-weight: 600; color: #555;">${fmt(subtotalWithGst)}</td>
+                </tr>
+              ` : ''}
+            ` : ''}
+            ${hasDiscount ? `
+              <tr>
+                <td style="text-align: right; padding: 4px 6px; color: #e53e3e; font-weight: 600;">Discount${waiveGst && hasGst ? ' (Incl. GST Waived)' : discType === 'percent' ? ` (${discVal}%)` : discType === 'flat' ? ' (Flat)' : ''}:</td>
+                <td style="width: 140px; text-align: right; padding: 4px 6px; color: #e53e3e; font-weight: 600;">-${fmt(discountAmt)}</td>
+              </tr>
             ` : ''}
             <tr class="grand-total">
-              <td class="lbl">GRAND TOTAL ${hasGst ? `<span style="font-size: 8pt; font-weight: 400;">(Inclusive of ${gstRate}% GST)</span>` : `<span style="font-size: 8pt; font-weight: 400;">(Exclusive of GST)</span>`}</td>
+              <td class="lbl">GRAND TOTAL ${hasGst && !waiveGst ? `<span style="font-size: 8pt; font-weight: 400;">(Inclusive of ${gstRate}% GST)</span>` : `<span style="font-size: 8pt; font-weight: 400;">(${waiveGst && hasGst ? 'GST Waived' : 'Exclusive of GST'})</span>`}</td>
               <td class="val">${fmt(finalAmount)}</td>
             </tr>
           </tbody>
@@ -241,7 +242,7 @@ export function buildQuotationHtmlString(quotation: any, lead: any): string {
                 'False Ceiling Board': 'Saint Gobain Gyproc 12mm Gypsum',
                 'FC Channels': 'Ultra channels 0.4 & 0.6mm',
                 'Wiring': 'Finolex or equivalent grade, flexible piping',
-              }).map(([label, value], idx) => `
+              }).filter(([label]) => !label.startsWith('_')).map(([label, value], idx) => `
                 <tr class="${idx % 2 !== 0 ? 'spec-odd' : ''}">
                   <td class="spec-label">${label}</td>
                   <td>${value}</td>
