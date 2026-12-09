@@ -6,6 +6,7 @@ import Script from 'next/script';
 import { LOGO_BASE64 } from '@/lib/reports/logoBase64';
 import { shareOrDownloadPdfBlob } from '@/lib/shareUtils';
 import { getBranchDetails } from '@/lib/branch-constants';
+import { calculateQuotationTotals } from '@/lib/quotationTotals';
 
 const fmt = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 
@@ -309,13 +310,13 @@ export default function QuotationPrintPage() {
   const subtotal = Number(quotation.subtotal) || 0;
   const discType = quotation.discount_type || 'none';
   const discVal = Number(quotation.discount_value) || 0;
-  let discountAmt = 0;
-  if (discType === 'percent') discountAmt = (subtotal * discVal) / 100;
-  else if (discType === 'flat') discountAmt = discVal;
-  const taxableAmount = Math.max(0, subtotal - discountAmt);
   const gstRate = Number(quotation.gst_rate) || 0;
-  const gstAmount = Number(quotation.gst_amount) || (gstRate > 0 ? (taxableAmount * gstRate) / 100 : 0);
-  const hasDiscount = discType !== 'none' && (discVal > 0 || discountAmt > 0);
+  const waiveGst = Boolean(quotation.material_specs?._waive_gst);
+  const totals = calculateQuotationTotals(subtotal, discType, discVal, gstRate, waiveGst);
+  const gstAmount = totals.gstAmount;
+  const subtotalWithGst = totals.subtotalWithGst;
+  const discountAmt = totals.discountAmount;
+  const hasDiscount = discountAmt > 0;
   const hasGst = gstRate > 0 || gstAmount > 0;
   const printDate = new Date(quotation.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -697,28 +698,6 @@ export default function QuotationPrintPage() {
                     </tr>
                   )}
 
-                  {hasDiscount && (
-                    <tr style={{ background: '#fff8e1' }}>
-                      <td colSpan={6} style={{ textAlign: 'right', padding: '5px 8px', fontStyle: 'italic', color: '#cc4444' }}>
-                        Discount {quotation.discount_type === 'percent' ? `(${quotation.discount_value}%)` : '(Flat)'}
-                      </td>
-                      <td style={{ textAlign: 'right', padding: '5px 6px', color: '#cc4444', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        − {fmt(discountAmt)}
-                      </td>
-                    </tr>
-                  )}
-
-                  {hasDiscount && hasGst && (
-                    <tr style={{ background: '#f8fafc' }}>
-                      <td colSpan={6} style={{ textAlign: 'right', padding: '5px 8px', fontWeight: 600, color: '#555' }}>
-                        Taxable Amount
-                      </td>
-                      <td style={{ textAlign: 'right', padding: '5px 6px', fontWeight: 600, color: '#555', whiteSpace: 'nowrap' }}>
-                        {fmt(taxableAmount)}
-                      </td>
-                    </tr>
-                  )}
-
                   {hasGst && (
                     <tr style={{ background: '#f0fdf4' }}>
                       <td colSpan={6} style={{ textAlign: 'right', padding: '5px 8px', fontWeight: 600, color: '#16a34a' }}>
@@ -730,11 +709,33 @@ export default function QuotationPrintPage() {
                     </tr>
                   )}
 
+                  {hasGst && hasDiscount && (
+                    <tr style={{ background: '#f8fafc' }}>
+                      <td colSpan={6} style={{ textAlign: 'right', padding: '5px 8px', fontWeight: 600, color: '#555' }}>
+                        Total (Incl. GST)
+                      </td>
+                      <td style={{ textAlign: 'right', padding: '5px 6px', fontWeight: 600, color: '#555', whiteSpace: 'nowrap' }}>
+                        {fmt(subtotalWithGst)}
+                      </td>
+                    </tr>
+                  )}
+
+                  {hasDiscount && (
+                    <tr style={{ background: '#fff8e1' }}>
+                      <td colSpan={6} style={{ textAlign: 'right', padding: '5px 8px', fontStyle: 'italic', color: '#cc4444' }}>
+                        Discount{waiveGst && hasGst ? ' (Incl. GST Waived)' : quotation.discount_type === 'percent' ? ` (${quotation.discount_value}%)` : quotation.discount_type === 'flat' ? ' (Flat)' : ''}
+                      </td>
+                      <td style={{ textAlign: 'right', padding: '5px 6px', color: '#cc4444', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        − {fmt(discountAmt)}
+                      </td>
+                    </tr>
+                  )}
+
                   <tr className="grand-total">
                     <td colSpan={6} className="lbl">
                       GRAND TOTAL &nbsp;
                       <span style={{ fontSize: '8pt', fontWeight: 400 }}>
-                        {hasGst ? `(Inclusive of ${gstRate}% GST)` : '(Exclusive of GST)'}
+                        {hasGst && !waiveGst ? `(Inclusive of ${gstRate}% GST)` : waiveGst && hasGst ? '' : '(Exclusive of GST)'}
                       </span>
                     </td>
                     <td className="val">{fmt(quotation.final_amount)}</td>
@@ -779,7 +780,7 @@ export default function QuotationPrintPage() {
             <table className="spec-table">
               <tbody>
                 {(quotation.material_specs 
-                  ? (Object.entries(quotation.material_specs) as [string, string][])
+                  ? (Object.entries(quotation.material_specs).filter(([k]) => !k.startsWith('_')) as [string, string][])
                   : MATERIAL_SPECS
                 ).map(([label, value], idx) => (
                   <tr key={label} className={idx % 2 !== 0 ? 'spec-odd' : ''}>
@@ -801,7 +802,7 @@ export default function QuotationPrintPage() {
               <ol className="terms-list">
                 {TERMS.map((t, i) => (
                   <li key={i}>
-                    {i === 6 ? (hasGst ? `Quotation is inclusive of ${gstRate}% GST.` : t) : t}
+                    {i === 6 ? (hasGst && !waiveGst ? `Quotation is inclusive of ${gstRate}% GST.` : t) : t}
                   </li>
                 ))}
               </ol>

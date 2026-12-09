@@ -195,7 +195,7 @@ export function buildQuotationHtmlString(quotation: any, lead: any): string {
               </tr>
             ` : ''}
             <tr class="grand-total">
-              <td class="lbl">GRAND TOTAL ${hasGst && !waiveGst ? `<span style="font-size: 8pt; font-weight: 400;">(Inclusive of ${gstRate}% GST)</span>` : `<span style="font-size: 8pt; font-weight: 400;">(${waiveGst && hasGst ? 'GST Waived' : 'Exclusive of GST'})</span>`}</td>
+              <td class="lbl">GRAND TOTAL ${hasGst && !waiveGst ? `<span style="font-size: 8pt; font-weight: 400;">(Inclusive of ${gstRate}% GST)</span>` : waiveGst && hasGst ? '' : `<span style="font-size: 8pt; font-weight: 400;">(Exclusive of GST)</span>`}</td>
               <td class="val">${fmt(finalAmount)}</td>
             </tr>
           </tbody>

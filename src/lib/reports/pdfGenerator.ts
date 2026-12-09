@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { LOGO_BASE64 } from './logoBase64';
 import { getBranchDetails } from '@/lib/branch-constants';
+import { calculateQuotationTotals } from '@/lib/quotationTotals';
 
 export async function generateQuotationPDF(quotation: any, lead: any): Promise<Buffer> {
     const branchDetails = getBranchDetails(lead?.branch || quotation?.branch);
@@ -115,10 +116,13 @@ export async function generateQuotationPDF(quotation: any, lead: any): Promise<B
     const rawItems: any[] = (quotation?.quotation_items || quotation?.items || [])
       .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0));
     
-    const subtotal = quotation?.subtotal || lead?.quote_value || 0;
-    const finalVal = quotation?.final_amount || subtotal;
-    const hasDiscountVal = quotation?.discount_value && quotation.discount_value > 0;
-    const discountAmount = subtotal - finalVal;
+    const subtotal = Number(quotation?.subtotal || lead?.quote_value || 0);
+    const gstRate = Number(quotation?.gst_rate || 0);
+    const waiveGst = Boolean(quotation?.material_specs?._waive_gst);
+    const totals = calculateQuotationTotals(subtotal, quotation?.discount_type, quotation?.discount_value, gstRate, waiveGst);
+    const finalVal = quotation?.final_amount ?? totals.finalAmount;
+    const hasDiscountVal = totals.discountAmount > 0;
+    const discountAmount = totals.discountAmount;
 
     if (rawItems.length > 0) {
       const sections: Record<string, any[]> = {};
@@ -192,11 +196,38 @@ export async function generateQuotationPDF(quotation: any, lead: any): Promise<B
         ]);
       });
 
+      // GST Row if present
+      if (totals.gstAmount > 0) {
+        tableBody.push([
+          {
+            content: `GST (${gstRate}%):`,
+            colSpan: 6,
+            styles: {
+              fillColor: [240, 253, 244],
+              textColor: [22, 163, 74],
+              fontStyle: 'bold',
+              halign: 'right',
+              fontSize: 8
+            }
+          },
+          {
+            content: `+ Rs. ${Math.round(totals.gstAmount).toLocaleString('en-IN')}`,
+            styles: {
+              fillColor: [240, 253, 244],
+              textColor: [22, 163, 74],
+              fontStyle: 'bold',
+              halign: 'right',
+              fontSize: 8
+            }
+          }
+        ]);
+      }
+
       // Discount Row if present
       if (hasDiscountVal) {
         tableBody.push([
           {
-            content: `Discount ${quotation.discount_type === 'percent' ? `(${quotation.discount_value}%)` : '(Flat)'}:`,
+            content: `Discount${waiveGst && totals.gstAmount > 0 ? ' (Incl. GST Waived)' : quotation?.discount_type === 'percent' ? ` (${quotation.discount_value}%)` : quotation?.discount_type === 'flat' ? ' (Flat)' : ''}:`,
             colSpan: 6,
             styles: {
               fillColor: [254, 242, 242],
@@ -222,7 +253,7 @@ export async function generateQuotationPDF(quotation: any, lead: any): Promise<B
       // Grand Total Row
       tableBody.push([
         {
-          content: 'GRAND TOTAL (Exclusive of GST):',
+          content: `${totals.gstAmount > 0 && !waiveGst ? `GRAND TOTAL (Inclusive of ${gstRate}% GST):` : waiveGst && totals.gstAmount > 0 ? 'GRAND TOTAL:' : 'GRAND TOTAL (Exclusive of GST):'}`,
           colSpan: 6,
           styles: {
             fillColor: [43, 43, 43],
