@@ -802,7 +802,13 @@ export default function QuotationPrintPage() {
               <ol className="terms-list">
                 {TERMS.map((t, i) => (
                   <li key={i}>
-                    {i === 6 ? (hasGst && !waiveGst ? `Quotation is inclusive of ${gstRate}% GST.` : t) : t}
+                    {i === 6
+                      ? hasGst
+                        ? waiveGst
+                          ? `GST (${gstRate}%) is included and waived under discount.`
+                          : `Quotation is inclusive of ${gstRate}% GST.`
+                        : t
+                      : t}
                   </li>
                 ))}
               </ol>

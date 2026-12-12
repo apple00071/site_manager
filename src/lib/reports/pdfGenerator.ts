@@ -420,7 +420,11 @@ export async function generateQuotationPDF(quotation: any, lead: any): Promise<B
       '4. Material once purchased cannot be cancelled.',
       '5. Final price may vary +-5-10% based on actual site measurements.',
       '6. Changes in design, materials or finishes will result in a corresponding revision of quote.',
-      '7. GST will be charged extra as applicable.',
+      totals.gstAmount > 0
+        ? waiveGst
+          ? `7. GST (${gstRate}%) is included and waived under discount.`
+          : `7. Quotation is inclusive of ${gstRate}% GST.`
+        : '7. GST will be charged extra as applicable.',
       '8. Validity of this quotation is 30 days from the date of issue.'
     ];
     termsList.forEach(term => {

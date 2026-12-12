@@ -265,7 +265,7 @@ export function buildQuotationHtmlString(quotation: any, lead: any): string {
             <li>Material once purchased cannot be cancelled.</li>
             <li>Final price may vary ±5–10% based on actual site measurements.</li>
             <li>Changes in design, materials or finishes will result in a corresponding revision of quote.</li>
-            <li>${hasGst ? `Quotation is inclusive of ${gstRate}% GST.` : 'GST will be charged extra as applicable.'}</li>
+            <li>${hasGst ? (waiveGst ? `GST (${gstRate}%) is included and waived under discount.` : `Quotation is inclusive of ${gstRate}% GST.`) : 'GST will be charged extra as applicable.'}</li>
             <li>Validity of this quotation is 30 days from the date of issue.</li>
           </ol>
 
