@@ -21,7 +21,7 @@ const profileSchema = z.object({
   emergency_contact_number: z.string().optional().or(z.literal('')),
   address: z.string().optional().or(z.literal('')),
   current_password: z.string().optional(),
-  new_password: z.string().min(6, 'Password must be at least 6 characters').optional(),
+  new_password: z.string().min(6, 'Password must be at least 6 characters').optional().or(z.literal('')),
   confirm_password: z.string().optional(),
 }).refine(data => {
   if (data.new_password && !data.current_password) {
@@ -337,51 +337,47 @@ export default function SettingsPage() {
 
                 <div className="border-t border-gray-200 px-4 py-5 sm:p-6">
                   <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-                    <div>
-                      <label htmlFor="full_name" className="block text-sm font-medium text-gray-700">
-                        Full Name
-                      </label>
-                      <div className="mt-1">
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <label htmlFor="full_name" className="block text-sm font-medium text-gray-700 mb-1">
+                          Full Name
+                        </label>
                         <input
                           id="full_name"
                           type="text"
                           {...register('full_name')}
-                          className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md"
+                          className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
                         />
                         {errors.full_name && (
                           <p className="mt-1 text-sm text-red-600">{errors.full_name.message}</p>
                         )}
                       </div>
-                    </div>
 
-                    <div>
-                      <label htmlFor="email" className="block text-sm font-medium text-gray-700">
-                        Email
-                      </label>
-                      <div className="mt-1">
+                      <div>
+                        <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+                          Email
+                        </label>
                         <input
                           id="email"
                           type="email"
                           {...register('email')}
-                          className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md"
+                          className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
                         />
                         {errors.email && (
                           <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
                         )}
                       </div>
-                    </div>
 
-                    <div>
-                      <label htmlFor="phone_number" className="block text-sm font-medium text-gray-700">
-                        Phone Number
-                      </label>
-                      <div className="mt-1">
+                      <div>
+                        <label htmlFor="phone_number" className="block text-sm font-medium text-gray-700 mb-1">
+                          Phone Number
+                        </label>
                         <input
                           id="phone_number"
                           type="tel"
                           {...register('phone_number')}
                           placeholder="10-digit mobile number"
-                          className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md"
+                          className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
                         />
                         {errors.phone_number && (
                           <p className="mt-1 text-sm text-red-600">{errors.phone_number.message}</p>
@@ -390,167 +386,161 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="border-t border-gray-100 pt-5">
-                      <h4 className="text-sm font-semibold text-gray-900 mb-3">Personal & Emergency Details</h4>
-                      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                      <h4 className="text-sm font-semibold text-gray-900 mb-4">Personal &amp; Emergency Details</h4>
+                      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                         <div>
-                          <label htmlFor="dob" className="block text-sm font-medium text-gray-700">
+                          <label htmlFor="dob" className="block text-sm font-medium text-gray-700 mb-1">
                             Date of Birth (DOB)
                           </label>
-                          <div className="mt-1">
-                            <input
-                              id="dob"
-                              type="date"
-                              {...register('dob')}
-                              className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md"
-                            />
-                            {errors.dob && (
-                              <p className="mt-1 text-sm text-red-600">{errors.dob.message}</p>
-                            )}
-                          </div>
+                          <input
+                            id="dob"
+                            type="date"
+                            {...register('dob')}
+                            className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                          />
+                          {errors.dob && (
+                            <p className="mt-1 text-sm text-red-600">{errors.dob.message}</p>
+                          )}
                         </div>
 
                         <div>
-                          <label htmlFor="blood_group" className="block text-sm font-medium text-gray-700">
+                          <label htmlFor="blood_group" className="block text-sm font-medium text-gray-700 mb-1">
                             Blood Group
                           </label>
-                          <div className="mt-1">
-                            <select
-                              id="blood_group"
-                              {...register('blood_group')}
-                              className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md py-2 px-3 bg-white"
-                            >
-                              <option value="">Select Blood Group</option>
-                              <option value="A+">A+</option>
-                              <option value="A-">A-</option>
-                              <option value="B+">B+</option>
-                              <option value="B-">B-</option>
-                              <option value="AB+">AB+</option>
-                              <option value="AB-">AB-</option>
-                              <option value="O+">O+</option>
-                              <option value="O-">O-</option>
-                            </select>
-                            {errors.blood_group && (
-                              <p className="mt-1 text-sm text-red-600">{errors.blood_group.message}</p>
-                            )}
-                          </div>
+                          <select
+                            id="blood_group"
+                            {...register('blood_group')}
+                            className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                          >
+                            <option value="">Select Blood Group</option>
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                          </select>
+                          {errors.blood_group && (
+                            <p className="mt-1 text-sm text-red-600">{errors.blood_group.message}</p>
+                          )}
                         </div>
 
                         <div>
-                          <label htmlFor="emergency_contact_number" className="block text-sm font-medium text-gray-700">
+                          <label htmlFor="emergency_contact_number" className="block text-sm font-medium text-gray-700 mb-1">
                             Emergency Contact Number
                           </label>
-                          <div className="mt-1">
-                            <input
-                              id="emergency_contact_number"
-                              type="tel"
-                              {...register('emergency_contact_number')}
-                              placeholder="e.g. +91 9876543210"
-                              className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md"
-                            />
-                            {errors.emergency_contact_number && (
-                              <p className="mt-1 text-sm text-red-600">{errors.emergency_contact_number.message}</p>
-                            )}
-                          </div>
+                          <input
+                            id="emergency_contact_number"
+                            type="tel"
+                            {...register('emergency_contact_number')}
+                            placeholder="e.g. +91 9876543210"
+                            className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                          />
+                          {errors.emergency_contact_number && (
+                            <p className="mt-1 text-sm text-red-600">{errors.emergency_contact_number.message}</p>
+                          )}
                         </div>
 
                         <div>
-                          <label htmlFor="address" className="block text-sm font-medium text-gray-700">
+                          <label htmlFor="address" className="block text-sm font-medium text-gray-700 mb-1">
                             Residential Address
                           </label>
-                          <div className="mt-1">
-                            <input
-                              id="address"
-                              type="text"
-                              {...register('address')}
-                              placeholder="House/Flat No, Street, City, Pincode"
-                              className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md"
-                            />
-                            {errors.address && (
-                              <p className="mt-1 text-sm text-red-600">{errors.address.message}</p>
-                            )}
-                          </div>
+                          <input
+                            id="address"
+                            type="text"
+                            {...register('address')}
+                            placeholder="House/Flat No, Street, City, Pincode"
+                            className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                          />
+                          {errors.address && (
+                            <p className="mt-1 text-sm text-red-600">{errors.address.message}</p>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="border-t border-gray-200 pt-5">
-                      <h3 className="text-lg font-medium text-gray-900">Change Password</h3>
-                      <p className="mt-1 text-sm text-gray-500">Leave blank if you don't want to change your password</p>
-                    </div>
+                      <h3 className="text-base font-semibold text-gray-900">Change Password</h3>
+                      <p className="mt-0.5 text-sm text-gray-500 mb-4">Leave blank if you don&apos;t want to change your password</p>
 
-                    <div>
-                      <label htmlFor="current_password" className="block text-sm font-medium text-gray-700">
-                        Current Password
-                      </label>
-                      <div className="mt-1 relative">
-                        <input
-                          id="current_password"
-                          type={showCurrentPassword ? 'text' : 'password'}
-                          {...register('current_password')}
-                          className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md pr-12"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowCurrentPassword(prev => !prev)}
-                          className="absolute inset-y-0 right-3 flex items-center text-xs text-gray-500"
-                        >
-                          {showCurrentPassword ? 'Hide' : 'Show'}
-                        </button>
-                        {errors.current_password && (
-                          <p className="mt-1 text-sm text-red-600">{errors.current_password.message}</p>
-                        )}
+                      <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                        <div>
+                          <label htmlFor="current_password" className="block text-sm font-medium text-gray-700 mb-1">
+                            Current Password
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="current_password"
+                              type={showCurrentPassword ? 'text' : 'password'}
+                              {...register('current_password')}
+                              className="block w-full px-3 py-2 pr-12 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowCurrentPassword(prev => !prev)}
+                              className="absolute inset-y-0 right-3 flex items-center text-xs font-medium text-gray-500 hover:text-gray-700"
+                            >
+                              {showCurrentPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                          {errors.current_password && (
+                            <p className="mt-1 text-sm text-red-600">{errors.current_password.message}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="new_password" className="block text-sm font-medium text-gray-700 mb-1">
+                            New Password
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="new_password"
+                              type={showNewPassword ? 'text' : 'password'}
+                              {...register('new_password')}
+                              className="block w-full px-3 py-2 pr-12 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewPassword(prev => !prev)}
+                              className="absolute inset-y-0 right-3 flex items-center text-xs font-medium text-gray-500 hover:text-gray-700"
+                            >
+                              {showNewPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                          {errors.new_password && (
+                            <p className="mt-1 text-sm text-red-600">{errors.new_password.message}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="confirm_password" className="block text-sm font-medium text-gray-700 mb-1">
+                            Confirm New Password
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="confirm_password"
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              {...register('confirm_password')}
+                              className="block w-full px-3 py-2 pr-12 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmPassword(prev => !prev)}
+                              className="absolute inset-y-0 right-3 flex items-center text-xs font-medium text-gray-500 hover:text-gray-700"
+                            >
+                              {showConfirmPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                          {errors.confirm_password && (
+                            <p className="mt-1 text-sm text-red-600">{errors.confirm_password.message}</p>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div>
-                      <label htmlFor="new_password" className="block text-sm font-medium text-gray-700">
-                        New Password
-                      </label>
-                      <div className="mt-1 relative">
-                        <input
-                          id="new_password"
-                          type={showNewPassword ? 'text' : 'password'}
-                          {...register('new_password')}
-                          className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md pr-12"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowNewPassword(prev => !prev)}
-                          className="absolute inset-y-0 right-3 flex items-center text-xs text-gray-500"
-                        >
-                          {showNewPassword ? 'Hide' : 'Show'}
-                        </button>
-                        {errors.new_password && (
-                          <p className="mt-1 text-sm text-red-600">{errors.new_password.message}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label htmlFor="confirm_password" className="block text-sm font-medium text-gray-700">
-                        Confirm New Password
-                      </label>
-                      <div className="mt-1 relative">
-                        <input
-                          id="confirm_password"
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          {...register('confirm_password')}
-                          className="shadow-sm focus:ring-yellow-500 focus:border-yellow-500 block w-full sm:text-sm border-gray-300 rounded-md pr-12"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowConfirmPassword(prev => !prev)}
-                          className="absolute inset-y-0 right-3 flex items-center text-xs text-gray-500"
-                        >
-                          {showConfirmPassword ? 'Hide' : 'Show'}
-                        </button>
-                        {errors.confirm_password && (
-                          <p className="mt-1 text-sm text-red-600">{errors.confirm_password.message}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end">
+                    <div className="flex justify-end pt-2 border-t border-gray-100">
                       <button
                         type="submit"
                         disabled={loading}
