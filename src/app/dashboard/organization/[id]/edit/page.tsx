@@ -32,6 +32,7 @@ const userSchema = z.object({
   role_id: z.string().min(1, 'Please select a role'),
   branch: z.enum(['Kukatpally', 'AS Rao Nagar']).default('Kukatpally'),
   dob: z.string().optional().or(z.literal('')),
+  date_of_joining: z.string().optional().or(z.literal('')),
   emergency_contact_number: z.string().optional().or(z.literal('')),
   blood_group: z.string().optional().or(z.literal('')),
   address: z.string().optional().or(z.literal('')),
@@ -127,6 +128,7 @@ export default function EditUserPage() {
           role_id: roleId,
           branch: data.branch === 'AS Rao Nagar' ? 'AS Rao Nagar' : 'Kukatpally',
           dob: data.dob || '',
+          date_of_joining: data.date_of_joining || '',
           emergency_contact_number: data.emergency_contact_number || '',
           blood_group: data.blood_group || '',
           address: data.address || '',
@@ -184,6 +186,7 @@ export default function EditUserPage() {
           // Only Super Admin can change the branch location. Non-admins retain existing branch.
           branch: isSuperAdmin ? data.branch : (user?.branch || 'Kukatpally'),
           dob: data.dob || '',
+          date_of_joining: data.date_of_joining || '',
           emergency_contact_number: data.emergency_contact_number || '',
           blood_group: data.blood_group || '',
           address: data.address || '',
@@ -433,6 +436,21 @@ export default function EditUserPage() {
                   />
                   {errors.dob && (
                     <p className="mt-1 text-sm text-red-600">{errors.dob.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="date_of_joining" className="block text-sm font-medium text-gray-700 mb-1">
+                    Date of Joining
+                  </label>
+                  <input
+                    id="date_of_joining"
+                    type="date"
+                    {...register('date_of_joining')}
+                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-yellow-500 focus:border-yellow-500 text-sm"
+                  />
+                  {errors.date_of_joining && (
+                    <p className="mt-1 text-sm text-red-600">{errors.date_of_joining.message}</p>
                   )}
                 </div>
 

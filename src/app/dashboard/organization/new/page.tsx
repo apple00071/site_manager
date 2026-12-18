@@ -29,6 +29,7 @@ const userSchema = z.object({
   phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
   branch: z.enum(['Kukatpally', 'AS Rao Nagar']).default('Kukatpally'),
   dob: z.string().optional().or(z.literal('')),
+  date_of_joining: z.string().optional().or(z.literal('')),
   emergency_contact_number: z.string().optional().or(z.literal('')),
   blood_group: z.string().optional().or(z.literal('')),
   address: z.string().optional().or(z.literal('')),
@@ -62,6 +63,7 @@ export default function NewUserPage() {
       role_id: '',
       branch: 'Kukatpally',
       dob: '',
+      date_of_joining: '',
       emergency_contact_number: '',
       blood_group: '',
       address: '',
@@ -135,6 +137,7 @@ export default function NewUserPage() {
           // Only Super Admin can assign a custom branch. Non-admin defaults to creator's branch.
           branch: isSuperAdmin ? (data.branch || 'Kukatpally') : ((currentUser as any)?.branch || 'Kukatpally'),
           dob: data.dob || null,
+          date_of_joining: data.date_of_joining || null,
           emergency_contact_number: data.emergency_contact_number || null,
           blood_group: data.blood_group || null,
           address: data.address || null,
@@ -346,6 +349,21 @@ export default function NewUserPage() {
                   />
                   {errors.dob && (
                     <p className="mt-1 text-sm text-red-600">{errors.dob.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="date_of_joining" className="block text-sm font-medium text-gray-700 mb-1">
+                    Date of Joining
+                  </label>
+                  <input
+                    id="date_of_joining"
+                    type="date"
+                    {...register('date_of_joining')}
+                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-yellow-500 focus:border-yellow-500 text-sm"
+                  />
+                  {errors.date_of_joining && (
+                    <p className="mt-1 text-sm text-red-600">{errors.date_of_joining.message}</p>
                   )}
                 </div>
 

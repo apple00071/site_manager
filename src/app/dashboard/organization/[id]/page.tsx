@@ -355,6 +355,11 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
                                     <span className="text-xs font-medium text-gray-500 flex items-center gap-1.5 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100">
                                         <FiCalendar className="w-3.5 h-3.5 text-gray-400" /> Member since {formatDateIST(user?.created_at).split(',')[0]}
                                     </span>
+                                    {user?.date_of_joining && (
+                                        <span className="text-xs font-medium text-emerald-800 flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                                            <FiCalendar className="w-3.5 h-3.5 text-emerald-600" /> Joined: {formatDateIST(user.date_of_joining).split(',')[0]}
+                                        </span>
+                                    )}
                                 </div>
 
                                 {(user?.dob || user?.blood_group || user?.emergency_contact_number || user?.phone_number || user?.address) && (

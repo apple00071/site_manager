@@ -34,6 +34,7 @@ const createUserSchema = z.object({
   phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
   branch: z.enum(['Kukatpally', 'AS Rao Nagar']).optional().default('Kukatpally'),
   dob: z.string().optional().or(z.literal('')),
+  date_of_joining: z.string().optional().or(z.literal('')),
   emergency_contact_number: z.string().optional().or(z.literal('')),
   blood_group: z.string().optional().or(z.literal('')),
   address: z.string().optional().or(z.literal('')),
@@ -56,6 +57,7 @@ const updateUserSchema = z.object({
   phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
   branch: z.enum(['Kukatpally', 'AS Rao Nagar']).optional(),
   dob: z.string().optional().or(z.literal('')),
+  date_of_joining: z.string().optional().or(z.literal('')),
   emergency_contact_number: z.string().optional().or(z.literal('')),
   blood_group: z.string().optional().or(z.literal('')),
   address: z.string().optional().or(z.literal('')),
@@ -67,7 +69,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const roleFilter = searchParams.get('role');
     const idFilter = searchParams.get('id');
-    
+
     const { user, role: userRole, error: userAuthError } = await getAuthUser();
 
     if (userAuthError || !user) {
@@ -97,11 +99,20 @@ export async function GET(request: NextRequest) {
         .eq('user_id', idFilter)
         .maybeSingle();
 
+      let authJoiningDate = data.date_of_joining || data.user_metadata?.date_of_joining || '';
+      if (!authJoiningDate) {
+        try {
+          const { data: authUserRes } = await supabaseAdmin.auth.admin.getUserById(idFilter);
+          authJoiningDate = authUserRes?.user?.user_metadata?.date_of_joining || '';
+        } catch (_) { }
+      }
+
       const userWithSalary = {
         ...data,
         salary_profile: salaryData || null,
         branch: data.branch || 'Kukatpally',
         dob: data.dob || data.user_metadata?.dob || '',
+        date_of_joining: authJoiningDate,
         emergency_contact_number: data.emergency_contact_number || data.user_metadata?.emergency_contact_number || '',
         blood_group: data.blood_group || data.user_metadata?.blood_group || '',
         address: data.address || data.user_metadata?.address || ''
@@ -132,6 +143,7 @@ export async function GET(request: NextRequest) {
           ...u,
           branch: u.branch || 'Kukatpally',
           dob: u.dob || u.user_metadata?.dob || '',
+          date_of_joining: u.date_of_joining || u.user_metadata?.date_of_joining || '',
           emergency_contact_number: u.emergency_contact_number || u.user_metadata?.emergency_contact_number || '',
           blood_group: u.blood_group || u.user_metadata?.blood_group || '',
           address: u.address || u.user_metadata?.address || '',
@@ -175,7 +187,7 @@ export async function POST(req: Request) {
 
     const isAdmin = userRole === 'admin';
     const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_CREATE);
-    
+
     if (!isAdmin && !permCheck.allowed) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -190,7 +202,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, username, full_name, designation, role, role_id, password, phone_number, branch, dob, emergency_contact_number, blood_group, address } = parsed.data;
+    const { email, username, full_name, designation, role, role_id, password, phone_number, branch, dob, date_of_joining, emergency_contact_number, blood_group, address } = parsed.data;
 
     const finalPassword =
       password && password.trim() !== ''
@@ -212,11 +224,12 @@ export async function POST(req: Request) {
           designation,
           role,
           username,
-      dob: dob || null,
+          dob: dob || null,
+          date_of_joining: date_of_joining || null,
           branch: isAdmin ? (branch || 'Kukatpally') : (user.branch || 'Kukatpally'),
 
 
-    
+
           emergency_contact_number: emergency_contact_number || null,
           blood_group: blood_group || null,
           address: address || null,
@@ -259,14 +272,15 @@ export async function POST(req: Request) {
         designation,
         role: normalizedRole,
         role_id: role_id || null,
-      dob: dob || null,
+        dob: dob || null,
+        date_of_joining: date_of_joining || null,
         phone_number: phone_number || null,
 
-      emergency_contact_number: emergency_contact_number || null,
-      blood_group: blood_group || null,
-      address: address || null,
+        emergency_contact_number: emergency_contact_number || null,
+        blood_group: blood_group || null,
+        address: address || null,
 
-  
+
 
         branch: isAdmin ? (branch || 'Kukatpally') : (user.branch || 'Kukatpally'),
 
@@ -283,6 +297,7 @@ export async function POST(req: Request) {
       if (profileError && profileError.code === '42703') {
         delete profile.branch;
         delete profile.dob;
+        delete profile.date_of_joining;
         delete profile.emergency_contact_number;
         delete profile.blood_group;
         delete profile.address;
@@ -296,13 +311,13 @@ export async function POST(req: Request) {
 
       if (profileError) {
         console.error('Error creating user profile:', profileError);
-        
+
         // Attempt to clean up the orphaned auth user
         try {
-            await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
-            console.log('Cleaned up orphaned auth user after profile creation failure');
+          await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
+          console.log('Cleaned up orphaned auth user after profile creation failure');
         } catch (cleanupError) {
-            console.error('Failed to clean up auth user:', cleanupError);
+          console.error('Failed to clean up auth user:', cleanupError);
         }
 
         return NextResponse.json(
@@ -311,8 +326,9 @@ export async function POST(req: Request) {
         );
       }
 
-      console.log('User profile created successfully');
-invalidateUsersCache();
+      console.log('User profile created successfully');
+
+      invalidateUsersCache();
 
       // Send welcome notification to new user
       try {
@@ -357,7 +373,7 @@ invalidateUsersCache();
           process.env.NEXT_PUBLIC_APP_URL ||
           'http://localhost:3000';
         const loginLink = `${origin}/login`;
-        
+
         const { sendWelcomeEmail } = await import('@/lib/email');
         await sendWelcomeEmail(email, full_name, username, finalPassword, loginLink);
       } catch (emailError) {
@@ -399,7 +415,7 @@ export async function PATCH(req: Request) {
 
     const isAdmin = userRole === 'admin';
     const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_EDIT);
-    
+
     if (!isAdmin && !permCheck.allowed) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
@@ -432,8 +448,9 @@ export async function PATCH(req: Request) {
         console.error('Error updating auth ban status:', authUpdateError);
       }
 
-      invalidateUsersCache();
-return NextResponse.json({ success: true, is_active });
+      invalidateUsersCache();
+
+      return NextResponse.json({ success: true, is_active });
     }
 
     const parsed = updateUserSchema.safeParse(body);
@@ -445,7 +462,7 @@ return NextResponse.json({ success: true, is_active });
       );
     }
 
-    const { id, email, username, full_name, designation, role, role_id, password, phone_number, branch, dob, emergency_contact_number, blood_group, address } = parsed.data;
+    const { id, email, username, full_name, designation, role, role_id, password, phone_number, branch, dob, date_of_joining, emergency_contact_number, blood_group, address } = parsed.data;
 
     console.log('Updating user:', { id, email, full_name, role, role_id, branch });
 
@@ -467,6 +484,7 @@ return NextResponse.json({ success: true, is_active });
       role: normalizedRole,
       role_id: role_id || null,
       dob: dob || null,
+      date_of_joining: date_of_joining || null,
       phone_number: phone_number || null,
 
       emergency_contact_number: emergency_contact_number || null,
@@ -481,10 +499,11 @@ return NextResponse.json({ success: true, is_active });
       .update(profileUpdate)
       .eq('id', id);
 
-    // Fallback if branch column is not migrated yet in public.users
-    if (profileError && profileError.code === '42703' && profileUpdate.branch) {
+    // Fallback if optional columns are not migrated yet in public.users
+    if (profileError && profileError.code === '42703') {
       delete profileUpdate.branch;
       delete profileUpdate.dob;
+      delete profileUpdate.date_of_joining;
       delete profileUpdate.emergency_contact_number;
       delete profileUpdate.blood_group;
       delete profileUpdate.address;
@@ -532,6 +551,7 @@ return NextResponse.json({ success: true, is_active });
       address: address || null,
       username,
       dob: dob || null,
+      date_of_joining: date_of_joining || null,
     };
     if (isAdmin && branch) metadataUpdate.branch = branch;
 
@@ -589,7 +609,7 @@ export async function DELETE(req: Request) {
 
     const isAdmin = (user.app_metadata?.role || user.user_metadata?.role) === 'admin';
     const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_DELETE);
-    
+
     if (!isAdmin && !permCheck.allowed) {
       return NextResponse.json(
         { error: 'Forbidden' },
