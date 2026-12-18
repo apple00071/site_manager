@@ -37,8 +37,8 @@ export async function DELETE(
             return NextResponse.json({ error: 'Item not found' }, { status: 404 });
         }
 
-        const isAdmin = userRole === 'admin';
-        const permCheck = await verifyPermission(userId, PERMISSION_NODES.INVENTORY_DELETE);
+        const isAdmin = user.isAdmin;
+        const permCheck = await verifyPermission(user, PERMISSION_NODES.INVENTORY_DELETE);
 
         // Only allow deletion if user is an admin or has explicit permission
         if (!isAdmin && !permCheck.allowed) {
@@ -95,17 +95,42 @@ export async function PATCH(
             return NextResponse.json({ error: 'Item not found' }, { status: 404 });
         }
 
-        const isAdmin = userRole === 'admin';
-        const permCheck = await verifyPermission(userId, PERMISSION_NODES.INVENTORY_EDIT);
+        const isAdmin = user.isAdmin;
+        const permCheck = await verifyPermission(user, PERMISSION_NODES.INVENTORY_EDIT);
 
         // Only allow update if user is the creator or is an admin/has permission
         if (existingItem.created_by !== userId && !isAdmin && !permCheck.allowed) {
             return NextResponse.json({ error: 'Forbidden: You can only edit your own items' }, { status: 403 });
         }
 
+        // Whitelist valid DB columns (strips non-DB flags like is_expense)
+        const ALLOWED_COLUMNS = [
+            'item_name',
+            'quantity',
+            'supplier_name',
+            'date_purchased',
+            'bill_urls',
+            'total_cost',
+            'po_id',
+            'expense_type',
+        ];
+        const updates: Record<string, any> = {};
+        for (const key of ALLOWED_COLUMNS) {
+            if (body[key] !== undefined) {
+                updates[key] = body[key];
+            }
+        }
+        if (body.bill_url && (!updates.bill_urls || updates.bill_urls.length === 0)) {
+            updates.bill_urls = [body.bill_url];
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return NextResponse.json({ error: 'No valid fields provided to update' }, { status: 400 });
+        }
+
         const { data: item, error } = await supabaseAdmin
             .from('inventory_items')
-            .update(body)
+            .update(updates)
             .eq('id', id)
             .select(`
         *,

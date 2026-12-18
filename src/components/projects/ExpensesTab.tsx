@@ -178,7 +178,7 @@ export const ExpensesTab = forwardRef<ExpensesTabHandle, ExpensesTabProps>(({ pr
 
   // Permission checks
   const canAdd = hasPermission('inventory.add');
-  const canApprove = hasPermission('inventory.approve');
+  const canApprove = hasPermission('inventory.approve') || hasPermission('inventory.approve_bill');
   const canEditBase = hasPermission('inventory.edit');
   const canDeleteBase = hasPermission('inventory.delete');
 

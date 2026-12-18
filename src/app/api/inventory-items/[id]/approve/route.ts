@@ -15,21 +15,27 @@ export async function PATCH(
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const userRole = (user.user_metadata?.role || user.app_metadata?.role || 'employee') as string;
-
-        const isAdmin = userRole === 'admin';
-        const permCheck = await verifyPermission(user.id, PERMISSION_NODES.INVENTORY_APPROVE);
-
-        // Only admins or authorized users can approve/reject
-        if (!isAdmin && !permCheck.allowed) {
-            return NextResponse.json({ error: 'Forbidden: You lack permission to approve/reject items' }, { status: 403 });
-        }
-
         const { id } = params;
         const { action, reason } = await request.json();
 
         if (!['approve', 'reject'].includes(action)) {
             return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+        }
+
+        const isAdmin = user.isAdmin;
+        const [permApprove, permApproveBill, permRejectBill] = await Promise.all([
+            verifyPermission(user, PERMISSION_NODES.INVENTORY_APPROVE),
+            verifyPermission(user, PERMISSION_NODES.INVENTORY_APPROVE_BILL),
+            verifyPermission(user, PERMISSION_NODES.INVENTORY_REJECT_BILL),
+        ]);
+        const hasApprovalPermission =
+            isAdmin ||
+            permApprove.allowed ||
+            (action === 'approve' ? permApproveBill.allowed : permRejectBill.allowed);
+
+        // Only admins or authorized users can approve/reject
+        if (!hasApprovalPermission) {
+            return NextResponse.json({ error: 'Forbidden: You lack permission to approve/reject items' }, { status: 403 });
         }
 
         const updateData: any = {

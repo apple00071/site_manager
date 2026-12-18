@@ -18,6 +18,7 @@ type UserWithRole = User & {
   role?: 'admin' | 'employee';
   full_name?: string;
   designation?: string;
+  branch?: string;
 };
 
 type AuthContextType = {
@@ -85,11 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 setUser({
                   id: data.user.id,
                   email: data.user.email,
-                  role: data.user.user_metadata?.role || 'employee',
-                  full_name: data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'User',
-                  designation: data.user.user_metadata?.designation || '',
+                  role: data.user.role || data.user.user_metadata?.role || 'employee',
+                  full_name: data.user.full_name || data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'User',
+                  designation: data.user.designation || data.user.user_metadata?.designation || '',
+                  branch: data.user.branch || data.user.user_metadata?.branch || undefined,
                 } as UserWithRole);
-                setIsAdmin((data.user.user_metadata?.role || 'employee') === 'admin');
+                setIsAdmin((data.user.role || data.user.user_metadata?.role || 'employee') === 'admin');
                 setIsLoading(false);
                 return;
               }
@@ -111,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             role: (userData as any).role as 'admin' | 'employee',
             full_name: (userData as any).full_name,
             designation: (userData as any).designation,
+            branch: (userData as any).branch || currentSession.user.user_metadata?.branch || undefined,
           };
 
           setUser(userWithRole);
@@ -160,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   role: (userData as any).role as 'admin' | 'employee',
                   full_name: (userData as any).full_name,
                   designation: (userData as any).designation,
+                  branch: (userData as any).branch || verifiedUser.user_metadata?.branch || undefined,
                 };
 
                 setUser(userWithRole);

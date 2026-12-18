@@ -116,13 +116,19 @@ export async function getOptimizedUserRole(userId: string) {
   }
 
   try {
-    const { session } = await getOptimizedSession();
-    if (session?.user?.id === userId) {
-      const role = session.user.user_metadata?.role || 'employee';
-      const fullName = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User';
-      const designation = session.user.user_metadata?.designation || '';
+    const [{ session }, dbRes] = await Promise.all([
+      getOptimizedSession(),
+      supabase.from('users').select('role, full_name, designation, branch').eq('id', userId).maybeSingle(),
+    ]);
+    const dbUser = dbRes?.data;
 
-      const userData = { role, full_name: fullName, designation };
+    if (session?.user?.id === userId) {
+      const role = dbUser?.role || session.user.user_metadata?.role || 'employee';
+      const fullName = dbUser?.full_name || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'User';
+      const designation = dbUser?.designation || session.user.user_metadata?.designation || '';
+      const branch = dbUser?.branch || session.user.user_metadata?.branch || undefined;
+
+      const userData = { role, full_name: fullName, designation, branch };
       userCache.set(cacheKey, userData, 15 * 60 * 1000);
       return userData;
     }
@@ -131,14 +137,20 @@ export async function getOptimizedUserRole(userId: string) {
     const { data: { user }, error } = await supabase.auth.getUser();
 
     if (error || !user) {
-      return { role: 'employee', full_name: 'User', designation: '' };
+      return {
+        role: dbUser?.role || 'employee',
+        full_name: dbUser?.full_name || 'User',
+        designation: dbUser?.designation || '',
+        branch: dbUser?.branch || undefined,
+      };
     }
 
-    const role = user.user_metadata?.role || 'employee';
-    const fullName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'User';
-    const designation = user.user_metadata?.designation || '';
+    const role = dbUser?.role || user.user_metadata?.role || 'employee';
+    const fullName = dbUser?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User';
+    const designation = dbUser?.designation || user.user_metadata?.designation || '';
+    const branch = dbUser?.branch || user.user_metadata?.branch || undefined;
 
-    const userData = { role, full_name: fullName, designation };
+    const userData = { role, full_name: fullName, designation, branch };
     userCache.set(cacheKey, userData, 15 * 60 * 1000);
 
     return userData;
