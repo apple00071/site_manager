@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { supabase } from '@/lib/supabase';
 import LeaveSection from '@/components/leaves/LeaveSection';
 import PayrollSection from '@/components/payroll/PayrollSection';
 import EmployeeAttendanceTab from '@/components/attendance/EmployeeAttendanceTab';
@@ -17,6 +16,7 @@ const profileSchema = z.object({
   email: z.string().email('Invalid email address').min(1, 'Email is required'),
   phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
   dob: z.string().optional().or(z.literal('')),
+  date_of_joining: z.string().optional().or(z.literal('')),
   blood_group: z.string().optional().or(z.literal('')),
   emergency_contact_number: z.string().optional().or(z.literal('')),
   address: z.string().optional().or(z.literal('')),
@@ -67,6 +67,7 @@ export default function SettingsPage() {
       email: '',
       phone_number: '',
       dob: '',
+      date_of_joining: '',
       blood_group: '',
       emergency_contact_number: '',
       address: '',
@@ -84,82 +85,20 @@ export default function SettingsPage() {
 
     const fetchUserProfile = async () => {
       try {
-        const { data, error } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', user.id)
-          .single();
-
-        if (error) {
-          // If user record doesn't exist yet, try to create it via API
-          if (error.code === 'PGRST116' || error.code === '42501') {
-            console.log('User record not found in users table, creating via API...');
-            try {
-              const response = await fetch('/api/admin/users', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  email: user.email || '',
-                  full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
-                  role: user.user_metadata?.role || 'employee',
-                  password: 'temp123456' // Temporary password, should be reset
-                })
-              });
-
-              if (response.ok) {
-                // Fetch the created user
-                const { data: newUser, error: fetchError } = await supabase
-                  .from('users')
-                  .select('*')
-                  .eq('id', user.id)
-                  .single();
-
-                if (!fetchError && newUser) {
-                  setUserProfile(newUser);
-                  reset({
-                    full_name: newUser.full_name || '',
-                    email: user.email || '',
-                    phone_number: newUser.phone_number || '',
-                    dob: newUser.dob || user.user_metadata?.dob || '',
-                    blood_group: newUser.blood_group || user.user_metadata?.blood_group || '',
-                    emergency_contact_number: newUser.emergency_contact_number || user.user_metadata?.emergency_contact_number || '',
-                    address: newUser.address || user.user_metadata?.address || '',
-                  });
-                  return;
-                }
-              }
-            } catch (apiError) {
-              console.error('Error creating user via API:', apiError);
-            }
-          }
-          // If still can't create, use auth user data
-          setUserProfile({
-            id: user.id,
-            email: user.email || '',
-            full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
-            role: user.user_metadata?.role || 'employee'
-          } as any);
-          reset({
-            full_name: user.user_metadata?.full_name || '',
-            email: user.email || '',
-            phone_number: user.user_metadata?.phone_number || '',
-            dob: user.user_metadata?.dob || '',
-            blood_group: user.user_metadata?.blood_group || '',
-            emergency_contact_number: user.user_metadata?.emergency_contact_number || '',
-            address: user.user_metadata?.address || '',
-          });
-          return;
-        }
+        const res = await fetch('/api/profile');
+        if (!res.ok) throw new Error('Failed to load profile');
+        const data = await res.json();
 
         setUserProfile(data);
         reset({
           full_name: data.full_name || '',
-          email: user.email || '',
+          email: data.email || user.email || '',
           phone_number: data.phone_number || '',
-          dob: data.dob || user.user_metadata?.dob || '',
-          blood_group: data.blood_group || user.user_metadata?.blood_group || '',
-          emergency_contact_number: data.emergency_contact_number || user.user_metadata?.emergency_contact_number || '',
-          address: data.address || user.user_metadata?.address || '',
+          dob: data.dob || '',
+          date_of_joining: data.date_of_joining || '',
+          blood_group: data.blood_group || '',
+          emergency_contact_number: data.emergency_contact_number || '',
+          address: data.address || '',
         });
       } catch (error) {
         console.error('Error fetching user profile:', error);
@@ -174,53 +113,24 @@ export default function SettingsPage() {
     setMessage(null);
 
     try {
-      // Update profile information in database
-      const updatePayload: any = {
-        full_name: data.full_name,
-        phone_number: data.phone_number || null,
-        dob: data.dob || null,
-        blood_group: data.blood_group || null,
-        emergency_contact_number: data.emergency_contact_number || null,
-        address: data.address || null,
-        updated_at: new Date().toISOString(),
-      };
+      // Update profile via server API (handles public.users + user_metadata + cache invalidation)
+      const profileRes = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: data.full_name,
+          phone_number: data.phone_number || null,
+          dob: data.dob || null,
+          date_of_joining: data.date_of_joining || null,
+          blood_group: data.blood_group || null,
+          emergency_contact_number: data.emergency_contact_number || null,
+          address: data.address || null,
+        }),
+      });
 
-      const { error: profileError } = await supabase
-        .from('users')
-        .update(updatePayload)
-        .eq('id', user?.id);
-
-      if (profileError) {
-        // Fallback if specific columns are missing in public.users
-        if (profileError.code === '42703') {
-          delete updatePayload.dob;
-          delete updatePayload.blood_group;
-          delete updatePayload.emergency_contact_number;
-          delete updatePayload.address;
-          const retry = await supabase
-            .from('users')
-            .update(updatePayload)
-            .eq('id', user?.id);
-          if (retry.error) throw retry.error;
-        } else {
-          throw profileError;
-        }
-      }
-
-      // Sync user_metadata in Supabase Auth
-      try {
-        await supabase.auth.updateUser({
-          data: {
-            full_name: data.full_name,
-            phone_number: data.phone_number || null,
-            dob: data.dob || null,
-            blood_group: data.blood_group || null,
-            emergency_contact_number: data.emergency_contact_number || null,
-            address: data.address || null,
-          }
-        });
-      } catch (metaErr) {
-        console.warn('Could not sync user_metadata:', metaErr);
+      if (!profileRes.ok) {
+        const errPayload = await profileRes.json().catch(() => ({}));
+        throw new Error(errPayload.error || 'Failed to update profile');
       }
 
       // Update email if changed
@@ -400,6 +310,21 @@ export default function SettingsPage() {
                           />
                           {errors.dob && (
                             <p className="mt-1 text-sm text-red-600">{errors.dob.message}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="date_of_joining" className="block text-sm font-medium text-gray-700 mb-1">
+                            Date of Joining
+                          </label>
+                          <input
+                            id="date_of_joining"
+                            type="date"
+                            {...register('date_of_joining')}
+                            className="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
+                          />
+                          {errors.date_of_joining && (
+                            <p className="mt-1 text-sm text-red-600">{errors.date_of_joining.message}</p>
                           )}
                         </div>
 
