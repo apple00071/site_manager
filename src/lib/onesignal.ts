@@ -79,7 +79,7 @@ export async function sendPushNotification(params: SendNotificationParams): Prom
             : `Basic ${apiKey}`;
 
         // Helper to fire a single OneSignal request
-        const fireRequest = async (payload: any, label: string): Promise<{ success: boolean; id?: string }> => {
+        const fireRequest = async (payload: any, label: string): Promise<{ success: boolean; id?: string; hasInvalidAliases?: boolean }> => {
             if (DEBUG_ENABLED) {
                 console.log(`📲 OneSignal Payload (${label}):`, JSON.stringify(payload, null, 2));
             }
@@ -111,7 +111,7 @@ export async function sendPushNotification(params: SendNotificationParams): Prom
 
             if (result.id) {
                 console.log(`✅ OneSignal Push Accepted (${label}) Notification ID:`, result.id);
-                return { success: true, id: result.id };
+                return { success: true, id: result.id, hasInvalidAliases: Boolean(result.errors?.invalid_aliases) };
             }
 
             return { success: false };
@@ -136,13 +136,19 @@ export async function sendPushNotification(params: SendNotificationParams): Prom
         };
 
         // Attempt 1: External User ID (modern V5 alias)
+        let deliveredViaExternal = false;
         if (params.externalUserIds && params.externalUserIds.length > 0) {
             console.log('🎯 Attempt 1: Targeting via external_id:', params.externalUserIds);
             const result = await sendRequest('external_id', params.externalUserIds);
             if (result.success) {
-                return true; // Delivered successfully
+                deliveredViaExternal = true;
+                if (!result.hasInvalidAliases) {
+                    return true; // Delivered to all targeted external_ids
+                }
+                console.warn('⚠️ Some external_id aliases were invalid, running subscription_id fallback...');
+            } else {
+                console.warn('⚠️ external_id delivery failed, trying subscription_id fallback...');
             }
-            console.warn('⚠️ external_id delivery failed, trying subscription_id fallback...');
         }
 
         // Attempt 2: Subscription ID (classic player ID)
@@ -152,6 +158,10 @@ export async function sendPushNotification(params: SendNotificationParams): Prom
             if (result.success) {
                 return true;
             }
+        }
+
+        if (deliveredViaExternal) {
+            return true;
         }
 
         // If we get here, neither method delivered

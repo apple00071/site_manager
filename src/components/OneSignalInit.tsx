@@ -5,6 +5,7 @@ import { createBrowserClient } from '@supabase/ssr';
 import { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
+import { useAuth } from '@/contexts/AuthContext';
 
 // Extend window for Median JS Bridge & Global Push state
 declare global {
@@ -57,7 +58,10 @@ function extractRouteFromPayload(payload: any): string | null {
 
 export default function OneSignalInit() {
     const mounted = useRef(false);
+    const initPromiseRef = useRef<Promise<any> | null>(null);
+    const linkedUserIdRef = useRef<string | null>(null);
     const router = useRouter();
+    const { user: authUser } = useAuth();
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -122,11 +126,35 @@ export default function OneSignalInit() {
         return null;
     }
 
+    function ensureCapacitorOneSignalInitialized(): Promise<any> {
+        if (!Capacitor.isNativePlatform()) return Promise.resolve(null);
+        if (initPromiseRef.current) return initPromiseRef.current;
+
+        initPromiseRef.current = (async () => {
+            const OneSignal = await getCapacitorOneSignal();
+            if (!OneSignal) return null;
+
+            const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID || 'd800d582-08b8-431c-bb19-59a08f7f5379';
+            console.log("📲 [OneSignalInit] Initializing with App ID:", appId);
+            try {
+                OneSignal.initialize(appId);
+                OneSignal.Notifications.addEventListener('click', handlePushPayload);
+                OneSignal.Notifications.requestPermission(true).catch(() => {});
+                try { OneSignal.Notifications.clearAll(); } catch (e) {}
+            } catch (err) {
+                console.warn("⚠️ OneSignal initialize warning:", err);
+            }
+            return OneSignal;
+        })();
+
+        return initPromiseRef.current;
+    }
+
     async function linkCapacitorUser(user: any) {
         if (!Capacitor.isNativePlatform() || !user?.id) return;
         
         try {
-            const OneSignal = await getCapacitorOneSignal();
+            const OneSignal = await ensureCapacitorOneSignalInitialized();
             
             if (!OneSignal) {
                 console.error("❌ OneSignalInit: Plugin not available for user link");
@@ -143,29 +171,51 @@ export default function OneSignalInit() {
                 console.error("❌ [OneSignalInit] Login error:", loginErr);
             }
 
-            // Force Retrieval and Linking of OneSignal ID
+            try {
+                if (typeof OneSignal.User?.pushSubscription?.optIn === 'function') {
+                    await OneSignal.User.pushSubscription.optIn();
+                }
+            } catch (_) {}
+
+            // Sync both OneSignal User ID (alias) and Push Subscription ID (fallback player ID)
             const syncSubscription = async (attempt: number) => {
                 try {
                     console.log(`📲 [OneSignalInit] Sync attempt ${attempt}...`);
-                    const onesignalId = await OneSignal.User.getOnesignalId();
-                    
+                    let onesignalId: string | null = null;
+                    let subscriptionId: string | null = null;
+
+                    try {
+                        onesignalId = await OneSignal.User?.getOnesignalId?.();
+                    } catch (_) {}
+
+                    try {
+                        subscriptionId = typeof OneSignal.User?.pushSubscription?.getIdAsync === 'function'
+                            ? await OneSignal.User.pushSubscription.getIdAsync()
+                            : (OneSignal.User?.pushSubscription?.id || null);
+                    } catch (_) {}
+
+                    let linked = false;
                     if (onesignalId) {
-                        console.log(`✅ [OneSignalInit] ID found:`, onesignalId);
-                        
                         const response = await fetch('/api/onesignal/link', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ oneSignalId: onesignalId }),
                         });
-                        
-                        if (response.ok) {
-                            console.log("✅ [OneSignalInit] Backend Link Success");
-                            return true;
-                        } else {
-                            console.error("❌ [OneSignalInit] Backend Link Failed");
-                        }
-                    } else {
-                        console.warn(`⚠️ [OneSignalInit] No ID returned in attempt ${attempt}`);
+                        if (response.ok) linked = true;
+                    }
+
+                    if (subscriptionId) {
+                        const subRes = await fetch('/api/onesignal/subscribe', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ playerId: subscriptionId }),
+                        });
+                        if (subRes.ok) linked = true;
+                    }
+
+                    if (linked) {
+                        console.log("✅ [OneSignalInit] Backend Link Success", { onesignalId, subscriptionId });
+                        return true;
                     }
                     return false;
                 } catch (e) {
@@ -174,7 +224,7 @@ export default function OneSignalInit() {
                 }
             };
 
-            // Retry logic for obtaining the OneSignal ID
+            // Retry logic for obtaining OneSignal/Subscription ID
             for (let i = 1; i <= 3; i++) {
                 const success = await syncSubscription(i);
                 if (success) break;
@@ -313,32 +363,17 @@ export default function OneSignalInit() {
 
         // 4. Immediately initialize Native OneSignal and attach click listener
         if (Capacitor.isNativePlatform()) {
-            getCapacitorOneSignal().then((OneSignal) => {
-                if (OneSignal) {
-                    const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID || 'd800d582-08b8-431c-bb19-59a08f7f5379';
-                    console.log("📲 [OneSignalInit] Early initialize with App ID:", appId);
-                    try {
-                        OneSignal.initialize(appId);
-                        OneSignal.Notifications.addEventListener('click', handlePushPayload);
-                        OneSignal.Notifications.requestPermission(true).catch(() => {});
-                        try { OneSignal.Notifications.clearAll(); } catch (e) {}
-                    } catch (err) {
-                        console.warn("⚠️ Early OneSignal setup warning:", err);
-                    }
-                }
-            }).catch((err) => {
-                console.warn("⚠️ Early OneSignal setup error:", err);
-            });
+            void ensureCapacitorOneSignalInitialized();
         }
 
-        // 5. Auth State Change Listener (for linking user ID)
+        // 5. Auth State Change Listener (for logout cleanup)
         const handleAuthChange = async (authEvent: AuthChangeEvent, session: Session | null) => {
             console.log("🔐 OneSignalInit: Auth state change:", authEvent, session?.user?.id);
 
-            // --- LOGIN / STARTUP LINKING ---
             if ((authEvent === "SIGNED_IN" || authEvent === "INITIAL_SESSION") && session?.user) {
+                linkedUserIdRef.current = session.user.id;
                 if (Capacitor.isNativePlatform()) {
-                    linkCapacitorUser(session.user);
+                    void linkCapacitorUser(session.user);
                 } else {
                     await waitForMedianOneSignal();
                     registerLegacyMedianPush(session.user, authEvent);
@@ -347,6 +382,7 @@ export default function OneSignalInit() {
             
             // --- LOGOUT ---
             else if (authEvent === "SIGNED_OUT") {
+                linkedUserIdRef.current = null;
                 if (Capacitor.isNativePlatform()) {
                     await logoutCapacitorOneSignal();
                 } else {
@@ -360,14 +396,6 @@ export default function OneSignalInit() {
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
 
-        const runImmediateCheck = async () => {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session?.user) {
-                handleAuthChange("INITIAL_SESSION" as AuthChangeEvent, session);
-            }
-        };
-        runImmediateCheck();
-
         return () => {
             subscription.unsubscribe();
             if (typeof window !== 'undefined') {
@@ -375,6 +403,18 @@ export default function OneSignalInit() {
             }
         };
     }, []);
+
+    // Link OneSignal whenever AuthContext resolves a user (covers cookie-based /api/auth/session logins)
+    useEffect(() => {
+        if (!authUser?.id || linkedUserIdRef.current === authUser.id) return;
+        linkedUserIdRef.current = authUser.id;
+
+        if (Capacitor.isNativePlatform()) {
+            void linkCapacitorUser(authUser);
+        } else {
+            waitForMedianOneSignal().then(() => registerLegacyMedianPush(authUser, 'AUTH_CONTEXT'));
+        }
+    }, [authUser?.id]);
 
     return null;
 }
