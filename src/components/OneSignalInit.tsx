@@ -5,7 +5,6 @@ import { createBrowserClient } from '@supabase/ssr';
 import { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
-import { useAuth } from '@/contexts/AuthContext';
 
 // Extend window for Median JS Bridge & Global Push state
 declare global {
@@ -61,7 +60,6 @@ export default function OneSignalInit() {
     const initPromiseRef = useRef<Promise<any> | null>(null);
     const linkedUserIdRef = useRef<string | null>(null);
     const router = useRouter();
-    const { user: authUser } = useAuth();
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -396,6 +394,27 @@ export default function OneSignalInit() {
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
 
+        const runImmediateCheck = async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session?.user) {
+                if (linkedUserIdRef.current !== session.user.id) {
+                    void handleAuthChange("INITIAL_SESSION" as AuthChangeEvent, session);
+                }
+                return;
+            }
+            // Fallback for HTTP-only cookie logins where getSession() returns null
+            try {
+                const res = await fetch('/api/auth/session', { cache: 'no-cache' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data?.authenticated && data?.user?.id && linkedUserIdRef.current !== data.user.id) {
+                        void handleAuthChange("INITIAL_SESSION" as AuthChangeEvent, { user: data.user } as Session);
+                    }
+                }
+            } catch (_) {}
+        };
+        void runImmediateCheck();
+
         return () => {
             subscription.unsubscribe();
             if (typeof window !== 'undefined') {
@@ -403,18 +422,6 @@ export default function OneSignalInit() {
             }
         };
     }, []);
-
-    // Link OneSignal whenever AuthContext resolves a user (covers cookie-based /api/auth/session logins)
-    useEffect(() => {
-        if (!authUser?.id || linkedUserIdRef.current === authUser.id) return;
-        linkedUserIdRef.current = authUser.id;
-
-        if (Capacitor.isNativePlatform()) {
-            void linkCapacitorUser(authUser);
-        } else {
-            waitForMedianOneSignal().then(() => registerLegacyMedianPush(authUser, 'AUTH_CONTEXT'));
-        }
-    }, [authUser?.id]);
 
     return null;
 }
