@@ -175,8 +175,12 @@ export async function GET(request: NextRequest) {
     let outputLeads = leads;
     const isMarketingOnly = !permCrmView.allowed && permCreateLead.allowed;
 
-    // Filter to user's own leads if marketing executive or scope=mine requested
-    if (isMarketingOnly || scope === 'mine') {
+    // Sandbox scope for external WhatsApp automation test viewer: starts empty, shows only WhatsApp-created leads
+    if ((user.email || '').toLowerCase() === 'whatsapp-crm@appleinteriors.in') {
+      outputLeads = leads.filter(
+        (l: any) => l.created_by === user.id || l.assigned_by === 'WhatsApp Automation'
+      );
+    } else if (isMarketingOnly || scope === 'mine') {
       const userEmail = (user.email || '').toLowerCase();
       const userPrefix = userEmail ? userEmail.split('@')[0] : '';
       const fullName = (user.user_metadata?.full_name || '').toLowerCase();

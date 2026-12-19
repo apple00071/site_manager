@@ -89,6 +89,13 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') || '50', 10) || 50));
   const offset = Math.max(0, parseInt(searchParams.get('offset') || '0', 10) || 0);
 
+  if (!id && !refNo && !phone) {
+    return NextResponse.json(
+      { success: false, error: 'Provide phone, ref_no, or id to look up a lead.' },
+      { status: 400 }
+    );
+  }
+
   let query = supabaseAdmin
     .from('quotation_leads')
     .select('*')

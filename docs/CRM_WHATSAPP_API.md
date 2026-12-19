@@ -62,12 +62,12 @@ Every request must include `CRM_API_KEY` in **either** of these headers:
 
 Use this to check if a WhatsApp sender already exists in the CRM or to list leads.
 
-**Query Parameters (all optional):**
+**Query Parameters (at least one of `phone`, `ref_no`, or `id` is required):**
 - `phone` — Matches last 10 digits automatically (e.g. `?phone=9876543210` or `?phone=%2B919876543210`)
 - `ref_no` — Exact reference number (e.g. `?ref_no=AI/QTN/2026/308`)
 - `id` — Exact lead UUID
-- `branch` — `Kukatpally` or `AS Rao Nagar`
-- `status` — `Draft`, `Sent`, `Follow-up`, `Approved`, `Rejected`, or `On Hold`
+- `branch` — Optional filter: `Kukatpally` or `AS Rao Nagar`
+- `status` — Optional filter: `Draft`, `Sent`, `Follow-up`, `Approved`, `Rejected`, or `On Hold`
 - `limit` — Max records to return (default `50`, max `200`)
 - `offset` — Pagination offset (default `0`)
 
