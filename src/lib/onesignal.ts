@@ -136,32 +136,22 @@ export async function sendPushNotification(params: SendNotificationParams): Prom
         };
 
         // Attempt 1: External User ID (modern V5 alias)
-        let deliveredViaExternal = false;
         if (params.externalUserIds && params.externalUserIds.length > 0) {
             console.log('🎯 Attempt 1: Targeting via external_id:', params.externalUserIds);
             const result = await sendRequest('external_id', params.externalUserIds);
             if (result.success) {
-                deliveredViaExternal = true;
-                if (!result.hasInvalidAliases) {
-                    return true; // Delivered to all targeted external_ids
-                }
-                console.warn('⚠️ Some external_id aliases were invalid, running subscription_id fallback...');
-            } else {
-                console.warn('⚠️ external_id delivery failed, trying subscription_id fallback...');
+                return true; // Delivered to active subscriptions; do not double-send via subscription_id
             }
+            console.warn('⚠️ external_id delivery failed, trying subscription_id fallback...');
         }
 
-        // Attempt 2: Subscription ID (classic player ID)
+        // Attempt 2: Subscription ID (fallback only when external_id delivered to 0 devices)
         if (params.userIds && params.userIds.length > 0) {
             console.log('🎯 Attempt 2: Targeting via subscription_id:', params.userIds);
             const result = await sendRequest('subscription_id', params.userIds);
             if (result.success) {
                 return true;
             }
-        }
-
-        if (deliveredViaExternal) {
-            return true;
         }
 
         // If we get here, neither method delivered
@@ -206,8 +196,7 @@ export async function sendPushNotificationByUserId(
             return false;
         }
 
-        // Match both `user_${id}` and raw `${id}` so all client SDK registrations receive the push
-        const externalUserIds = Array.from(new Set([`user_${userId}`, userId]));
+        const externalUserIds = [`user_${userId}`];
         const userIds = user?.onesignal_player_id ? [user.onesignal_player_id] : [];
 
         if (userIds.length > 0) {
@@ -267,8 +256,7 @@ export async function sendPushNotificationToMultipleUsers(
 
         console.log(`✅ Targeted ${activeUserIds.length} active users (Found ${playerIds.length} Player IDs in DB)`);
 
-        // Target both formats for active users only
-        const formattedExternalIds: string[] = Array.from(new Set<string>(activeUserIds.flatMap((id: string) => [`user_${id}`, id])));
+        const formattedExternalIds: string[] = Array.from(new Set<string>(activeUserIds.map((id: string) => `user_${id}`)));
 
         // Send using both for maximum reliability
         return await sendPushNotification({
