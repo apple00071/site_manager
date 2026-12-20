@@ -27,17 +27,17 @@ const createUserSchema = z.object({
   email: z.string().email('Invalid email address'),
   username: z.string().min(3, 'Username must be at least 3 characters').regex(/^[a-zA-Z0-9_\.\-]+$/, 'Only letters, numbers, underscore, dot and hyphen allowed'),
   full_name: z.string().min(2, 'Full name must be at least 2 characters'),
-  designation: z.string().min(2, 'Designation must be at least 2 characters').optional().or(z.literal('')),
+  designation: z.string().min(2, 'Designation must be at least 2 characters').optional().nullable().or(z.literal('')),
   role: z.string().min(1, 'Role is required'), // Legacy field - now accepts any string
-  role_id: z.string().uuid('Invalid role ID').optional(), // New role system
-  password: z.string().min(6, 'Password must be at least 6 characters').optional().or(z.literal('')),
-  phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
+  role_id: z.string().uuid('Invalid role ID').optional().nullable(), // New role system
+  password: z.string().min(6, 'Password must be at least 6 characters').optional().nullable().or(z.literal('')),
+  phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().nullable().or(z.literal('')),
   branch: z.enum(['Kukatpally', 'AS Rao Nagar']).optional().default('Kukatpally'),
-  dob: z.string().optional().or(z.literal('')),
-  date_of_joining: z.string().optional().or(z.literal('')),
-  emergency_contact_number: z.string().optional().or(z.literal('')),
-  blood_group: z.string().optional().or(z.literal('')),
-  address: z.string().optional().or(z.literal('')),
+  dob: z.string().optional().nullable().or(z.literal('')),
+  date_of_joining: z.string().optional().nullable().or(z.literal('')),
+  emergency_contact_number: z.string().optional().nullable().or(z.literal('')),
+  blood_group: z.string().optional().nullable().or(z.literal('')),
+  address: z.string().optional().nullable().or(z.literal('')),
 });
 
 function generateTemporaryPassword(): string {
@@ -50,17 +50,17 @@ const updateUserSchema = z.object({
   email: z.string().email('Invalid email address'),
   username: z.string().min(3, 'Username must be at least 3 characters').regex(/^[a-zA-Z0-9_\.\-]+$/, 'Only letters, numbers, underscore, dot and hyphen allowed'),
   full_name: z.string().min(2, 'Full name must be at least 2 characters'),
-  designation: z.string().min(2, 'Designation must be at least 2 characters').optional().or(z.literal('')),
+  designation: z.string().min(2, 'Designation must be at least 2 characters').optional().nullable().or(z.literal('')),
   role: z.string().min(1, 'Role is required'), // Legacy field - now accepts any string
-  role_id: z.string().uuid('Invalid role ID').optional(), // New role system
-  password: z.string().min(6, 'Password must be at least 6 characters').optional().or(z.literal('')),
-  phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().or(z.literal('')),
+  role_id: z.string().uuid('Invalid role ID').optional().nullable(), // New role system
+  password: z.string().min(6, 'Password must be at least 6 characters').optional().nullable().or(z.literal('')),
+  phone_number: z.string().min(10, 'Phone number must be at least 10 digits').optional().nullable().or(z.literal('')),
   branch: z.enum(['Kukatpally', 'AS Rao Nagar']).optional(),
-  dob: z.string().optional().or(z.literal('')),
-  date_of_joining: z.string().optional().or(z.literal('')),
-  emergency_contact_number: z.string().optional().or(z.literal('')),
-  blood_group: z.string().optional().or(z.literal('')),
-  address: z.string().optional().or(z.literal('')),
+  dob: z.string().optional().nullable().or(z.literal('')),
+  date_of_joining: z.string().optional().nullable().or(z.literal('')),
+  emergency_contact_number: z.string().optional().nullable().or(z.literal('')),
+  blood_group: z.string().optional().nullable().or(z.literal('')),
+  address: z.string().optional().nullable().or(z.literal('')),
 });
 
 // GET handler for fetching users
