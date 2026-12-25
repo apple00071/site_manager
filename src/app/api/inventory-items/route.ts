@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { NotificationService } from '@/lib/notificationService';
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 
@@ -14,7 +15,7 @@ export const revalidate = 0;
 const createInventoryItemSchema = z.object({
   project_id: z.string().uuid('Invalid project ID'),
   item_name: z.string().min(1, 'Item name is required'),
-  quantity: z.number().optional(),
+  quantity: z.number().min(0, 'Quantity must be non-negative').optional(),
   supplier_name: z.string().min(1, 'Supplier name is required').optional(),
   date_purchased: z.string().optional(),
   bill_url: z.string().url('Invalid bill URL').optional(),
@@ -28,7 +29,7 @@ const createInventoryItemSchema = z.object({
 const updateInventoryItemSchema = z.object({
   id: z.string().uuid('Invalid item ID'),
   item_name: z.string().min(1, 'Item name is required').optional(),
-  quantity: z.number().optional(),
+  quantity: z.number().min(0, 'Quantity must be non-negative').optional(),
   supplier_name: z.string().min(1, 'Supplier name is required').optional(),
   date_purchased: z.string().optional(),
   bill_url: z.string().url('Invalid bill URL').optional(),
@@ -49,6 +50,19 @@ export async function GET(request: NextRequest) {
 
     if (!project_id) {
       return NextResponse.json({ error: 'project_id is required' }, { status: 400 });
+    }
+
+    const [permInv, permProj] = await Promise.all([
+      verifyPermission(user, PERMISSION_NODES.INVENTORY_VIEW, project_id),
+      verifyPermission(user, PERMISSION_NODES.PROJECTS_VIEW, project_id),
+    ]);
+    if (!user.isAdmin && !permInv.allowed && !permProj.allowed) {
+      return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
+    }
+
+    const branchAccess = await verifyProjectBranchAccess(user, project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
     }
 
     // Fetch inventory items with creator information and bill status
@@ -112,6 +126,16 @@ export async function POST(request: NextRequest) {
     }
 
     const { project_id, item_name, quantity, supplier_name, date_purchased, bill_url, total_cost, po_id } = parsed.data;
+
+    const permAdd = await verifyPermission(user, PERMISSION_NODES.INVENTORY_ADD, project_id);
+    if (!user.isAdmin && !permAdd.allowed) {
+      return NextResponse.json({ error: 'Permission denied: inventory.add required' }, { status: 403 });
+    }
+
+    const branchAccess = await verifyProjectBranchAccess(user, project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+    }
 
     const { data: item, error } = await supabaseAdmin
       .from('inventory_items')
@@ -223,7 +247,7 @@ export async function PATCH(request: NextRequest) {
     // Check if user owns this item or is admin
     const { data: existingItem, error: fetchError } = await supabaseAdmin
       .from('inventory_items')
-      .select('created_by')
+      .select('created_by, project_id')
       .eq('id', id)
       .single();
 
@@ -231,7 +255,12 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Item not found' }, { status: 404 });
     }
 
-    const isAdmin = userRole === 'admin';
+    const branchAccess = await verifyProjectBranchAccess(user, existingItem.project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+    }
+
+    const isAdmin = user.isAdmin;
     const permCheck = await verifyPermission(userId, PERMISSION_NODES.INVENTORY_EDIT);
 
     // Only allow update if user is an admin or has explicit permission
@@ -316,7 +345,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Item not found' }, { status: 404 });
     }
 
-    const isAdmin = userRole === 'admin';
+    const isAdmin = user.isAdmin;
     const permCheck = await verifyPermission(userId, PERMISSION_NODES.INVENTORY_DELETE);
 
     // Only allow deletion if user is the creator or is an admin/has permission

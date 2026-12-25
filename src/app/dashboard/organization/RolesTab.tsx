@@ -151,7 +151,9 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
         icon: '💵',
         permissions: [
             { id: 'finance.view', label: 'View finance overview and project financials' },
-            { id: 'finance.manage', label: 'Record, edit, and delete client payments and project budgets' }
+            { id: 'finance.create', label: 'Record client payments' },
+            { id: 'finance.edit', label: 'Edit client payments and project budgets' },
+            { id: 'finance.delete', label: 'Delete client payments' }
         ],
         notifications: ['Client payment recorded']
     },

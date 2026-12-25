@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 
@@ -29,12 +30,17 @@ export async function DELETE(
         // Check if user owns this item or is admin
         const { data: existingItem, error: fetchError } = await supabaseAdmin
             .from('inventory_items')
-            .select('created_by')
+            .select('created_by, project_id')
             .eq('id', id)
             .single();
 
         if (fetchError || !existingItem) {
             return NextResponse.json({ error: 'Item not found' }, { status: 404 });
+        }
+
+        const branchAccess = await verifyProjectBranchAccess(user, existingItem.project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         const isAdmin = user.isAdmin;
@@ -87,12 +93,17 @@ export async function PATCH(
         // Check if user owns this item or is admin
         const { data: existingItem, error: fetchError } = await supabaseAdmin
             .from('inventory_items')
-            .select('created_by')
+            .select('created_by, project_id')
             .eq('id', id)
             .single();
 
         if (fetchError || !existingItem) {
             return NextResponse.json({ error: 'Item not found' }, { status: 404 });
+        }
+
+        const branchAccess = await verifyProjectBranchAccess(user, existingItem.project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         const isAdmin = user.isAdmin;
@@ -122,6 +133,13 @@ export async function PATCH(
         }
         if (body.bill_url && (!updates.bill_urls || updates.bill_urls.length === 0)) {
             updates.bill_urls = [body.bill_url];
+        }
+
+        if (updates.quantity !== undefined && (typeof updates.quantity !== 'number' || !Number.isFinite(updates.quantity) || updates.quantity < 0)) {
+            return NextResponse.json({ error: 'quantity must be a non-negative number' }, { status: 400 });
+        }
+        if (updates.total_cost !== undefined && (typeof updates.total_cost !== 'number' || !Number.isFinite(updates.total_cost) || updates.total_cost < 0)) {
+            return NextResponse.json({ error: 'total_cost must be a non-negative number' }, { status: 400 });
         }
 
         if (Object.keys(updates).length === 0) {

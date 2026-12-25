@@ -80,6 +80,18 @@ export async function POST(
             }
         }
 
+        // 2b. Verify designId belongs to this projectId
+        const { data: designFile, error: designErr } = await supabaseAdmin
+            .from('design_files')
+            .select('id')
+            .eq('id', designId)
+            .eq('project_id', projectId)
+            .maybeSingle();
+
+        if (designErr || !designFile) {
+            return NextResponse.json({ error: 'Design file not found for this project' }, { status: 404 });
+        }
+
         // 3. Insert Comment
         const { error: commentError } = await supabaseAdmin
             .from('design_comments')
@@ -94,11 +106,12 @@ export async function POST(
 
         if (commentError) return NextResponse.json({ error: commentError.message }, { status: 500 });
 
-        // 4. Update Design Status to Needs Changes
+        // 4. Update Design Status to Needs Changes (scoped to projectId)
         await supabaseAdmin
             .from('design_files')
             .update({ approval_status: 'needs_changes' })
-            .eq('id', designId);
+            .eq('id', designId)
+            .eq('project_id', projectId);
 
         return NextResponse.json({ success: true });
     } catch (err) {

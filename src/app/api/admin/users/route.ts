@@ -6,7 +6,7 @@ import { getAuthUser, createAuthenticatedClient, supabaseAdmin } from '@/lib/sup
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { getActiveBranch, canAccessBranch } from '@/lib/branch-helper';
 
 // Force dynamic rendering - never cache user data
 export const dynamic = 'force-dynamic';
@@ -77,10 +77,22 @@ export async function GET(request: NextRequest) {
     }
 
     // Check if user is admin
-    const isAdmin = userRole === 'admin';
+    const isAdmin = user.isAdmin;
+
+    if (user.role === 'client') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     // Fetch individual user if ID is provided
     if (idFilter) {
+      const [usersViewPerm, payrollViewPerm] = await Promise.all([
+        verifyPermission(user, PERMISSION_NODES.USERS_VIEW),
+        verifyPermission(user, PERMISSION_NODES.PAYROLL_VIEW),
+      ]);
+      if (!isAdmin && idFilter !== user.id && !usersViewPerm.allowed) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
       const { data, error } = await supabaseAdmin
         .from('users')
         .select(`*, roles(id, name), employee_salary_profiles(*)`)
@@ -92,12 +104,19 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'User not found' }, { status: 404 });
       }
 
-      // Fetch salary profile separately to be absolutely sure
-      const { data: salaryData } = await supabaseAdmin
-        .from('employee_salary_profiles')
-        .select('*')
-        .eq('user_id', idFilter)
-        .maybeSingle();
+      if (!canAccessBranch(user, data.branch)) {
+        return NextResponse.json({ error: 'Forbidden: User belongs to another branch' }, { status: 403 });
+      }
+
+      const canViewSalary = isAdmin || idFilter === user.id || payrollViewPerm.allowed;
+      // Fetch salary profile separately only if authorized
+      const { data: salaryData } = canViewSalary
+        ? await supabaseAdmin
+            .from('employee_salary_profiles')
+            .select('*')
+            .eq('user_id', idFilter)
+            .maybeSingle()
+        : { data: null };
 
       let authJoiningDate = data.date_of_joining || data.user_metadata?.date_of_joining || '';
       if (!authJoiningDate) {
@@ -464,6 +483,18 @@ export async function PATCH(req: Request) {
 
     const { id, email, username, full_name, designation, role, role_id, password, phone_number, branch, dob, date_of_joining, emergency_contact_number, blood_group, address } = parsed.data;
 
+    const { data: targetUser } = await supabaseAdmin
+      .from('users')
+      .select('id, branch')
+      .eq('id', id)
+      .maybeSingle();
+    if (!targetUser) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+    if (!canAccessBranch(user, (targetUser as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: User belongs to another branch' }, { status: 403 });
+    }
+
     console.log('Updating user:', { id, email, full_name, role, role_id, branch });
 
     // Update user profile in database
@@ -597,8 +628,7 @@ export async function DELETE(req: Request) {
       );
     }
 
-    const supabase = await createAuthenticatedClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error: authError } = await getAuthUser();
 
     if (authError || !user) {
       return NextResponse.json(
@@ -607,14 +637,26 @@ export async function DELETE(req: Request) {
       );
     }
 
-    const isAdmin = (user.app_metadata?.role || user.user_metadata?.role) === 'admin';
-    const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_DELETE);
+    const isAdmin = user.isAdmin;
+    const permCheck = await verifyPermission(user, PERMISSION_NODES.USERS_DELETE);
 
     if (!isAdmin && !permCheck.allowed) {
       return NextResponse.json(
         { error: 'Forbidden' },
         { status: 403 }
       );
+    }
+
+    const { data: targetUser } = await supabaseAdmin
+      .from('users')
+      .select('id, branch')
+      .eq('id', id)
+      .maybeSingle();
+    if (!targetUser) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+    if (!canAccessBranch(user, (targetUser as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: User belongs to another branch' }, { status: 403 });
     }
 
     console.log('Soft-deleting user profile (disabling):', { id });
@@ -646,6 +688,7 @@ export async function DELETE(req: Request) {
     }
 
     console.log('User disabled successfully:', id);
+    invalidateUsersCache();
 
     return NextResponse.json(
       {

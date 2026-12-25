@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, getAuthUser } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
+import { canAccessBranch } from '@/lib/branch-helper';
 import { 
   sendCRMQuotationWhatsAppNotification, 
   sendCRMFollowUpWhatsAppNotification,
@@ -42,6 +43,9 @@ export async function POST(request: NextRequest) {
 
     if (fetchError || !lead) {
       return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+    if (!canAccessBranch(user, (lead as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
     }
 
     if (!lead.phone) {

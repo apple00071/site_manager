@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { NotificationService } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,11 @@ export async function GET(request: NextRequest) {
         const hasDelivery = await checkPermission(user.id, 'boq.delivery', projectId);
         if (!hasView.allowed && !hasDelivery.allowed) {
             return NextResponse.json({ error: 'Permission denied: boq.view or boq.delivery required' }, { status: 403 });
+        }
+
+        const branchAccess = await verifyProjectBranchAccess(user, projectId);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         // Fetch all items for this project
@@ -213,6 +219,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Permission denied: boq.delivery or boq.edit required' }, { status: 403 });
         }
 
+        const branchAccess = await verifyProjectBranchAccess(user, project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
+
         // Determine next Bill Number for this project
         // Scan existing items to count existing bills and capture previous bills of selected items
         const { data: existingItems } = await supabaseAdmin
@@ -267,19 +278,22 @@ export async function POST(request: NextRequest) {
                 await supabaseAdmin
                     .from('boq_items')
                     .update({ ...updatePayload, bill_number: newBillNumber, vendor_name: cleanVendor })
-                    .eq('id', itemId);
+                    .eq('id', itemId)
+                    .eq('project_id', project_id);
             } catch (_) {
                 try {
                     await supabaseAdmin
                         .from('boq_items')
                         .update({ ...updatePayload, bill_number: newBillNumber })
-                        .eq('id', itemId);
+                        .eq('id', itemId)
+                        .eq('project_id', project_id);
                 } catch (_) {
                     // Fallback without bill_number column
                     await supabaseAdmin
                         .from('boq_items')
                         .update(updatePayload)
-                        .eq('id', itemId);
+                        .eq('id', itemId)
+                        .eq('project_id', project_id);
                 }
             }
         }
@@ -415,6 +429,11 @@ export async function DELETE(request: NextRequest) {
         const hasEdit = await checkPermission(user.id, 'boq.edit', projectId);
         if (!hasDelivery.allowed && !hasEdit.allowed) {
             return NextResponse.json({ error: 'Permission denied: boq.delivery or boq.edit required' }, { status: 403 });
+        }
+
+        const branchAccess = await verifyProjectBranchAccess(user, projectId);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         // Reset items with this bill_number back to pending

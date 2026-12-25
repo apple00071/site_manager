@@ -309,7 +309,17 @@ export async function PATCH(request: NextRequest) {
             }
         }
 
-        let finalUpdates = { ...updates };
+        const ALLOWED_SNAG_COLUMNS = [
+            'description', 'location', 'priority', 'category',
+            'assigned_to_user_id', 'due_date', 'photos',
+            'resolved_photos', 'resolved_description', 'site_name', 'project_id'
+        ];
+        const finalUpdates: Record<string, any> = {};
+        for (const key of ALLOWED_SNAG_COLUMNS) {
+            if (updates[key] !== undefined) {
+                finalUpdates[key] = updates[key];
+            }
+        }
 
         // Handle Status Transitions with RBAC checks
         if (action === 'assign' && updates.assigned_to_user_id) {
@@ -344,6 +354,10 @@ export async function PATCH(request: NextRequest) {
             finalUpdates.status = 'closed';
             finalUpdates.closed_at = new Date().toISOString();
         } else if (action === 'reopen') {
+            const permResult = await verifyPermission(user.id, PERMISSION_NODES.SNAGS_UPDATE, existing.project_id || undefined);
+            if (!permResult.allowed && !user.isAdmin) {
+                return NextResponse.json({ error: permResult.message }, { status: 403 });
+            }
             finalUpdates.status = 'open';
             finalUpdates.resolved_at = null;
             finalUpdates.closed_at = null;

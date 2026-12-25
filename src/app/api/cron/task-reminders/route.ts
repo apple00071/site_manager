@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase-server';
+import { supabaseAdmin, verifyCronSecret } from '@/lib/supabase-server';
 import { NotificationService } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
     // 1. Validate Cron Secret
-    const authHeader = req.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (!verifyCronSecret(req)) {
         // Return 401 but generic message to avoid leaking existence
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

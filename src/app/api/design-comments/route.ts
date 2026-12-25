@@ -5,6 +5,9 @@ import { z } from 'zod';
 import { NotificationService } from '@/lib/notificationService';
 import { createNoCacheResponse } from '@/lib/apiHelpers';
 import { getAuthUser } from '@/lib/supabase-server';
+import { verifyPermission } from '@/lib/rbac';
+import { PERMISSION_NODES } from '@/lib/rbac-constants';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 
 // Force dynamic rendering - never cache design comments
 export const dynamic = 'force-dynamic';
@@ -65,6 +68,25 @@ export async function POST(request: NextRequest) {
       task_assignee_id,
       task_due_date,
     } = parsed.data;
+
+    const { data: targetDesign } = await supabaseAdmin
+      .from('design_files')
+      .select('id, project_id')
+      .eq('id', design_file_id)
+      .maybeSingle();
+    if (!targetDesign) {
+      return NextResponse.json({ error: 'Design file not found' }, { status: 404 });
+    }
+    const [permView, branchCheck] = await Promise.all([
+      verifyPermission(user, PERMISSION_NODES.DESIGNS_VIEW, targetDesign.project_id),
+      verifyProjectBranchAccess(user, targetDesign.project_id),
+    ]);
+    if (!permView.allowed) {
+      return NextResponse.json({ error: permView.message || 'Forbidden' }, { status: 403 });
+    }
+    if (!branchCheck.allowed) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
+    }
 
     let linkedTaskId: string | null = null;
 

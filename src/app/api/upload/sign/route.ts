@@ -34,8 +34,12 @@ export async function POST(request: NextRequest) {
     }
 
     const originalName = typeof filename === 'string' && filename ? filename : 'file.bin';
-    const extension = originalName.split('.').pop() || 'bin';
-    const safeFolder = folder ? String(folder).replace(/^\/+|\/+$/g, '') : user.id;
+    const extension = (originalName.split('.').pop() || 'bin').replace(/[^a-zA-Z0-9]/g, '') || 'bin';
+    const rawFolder = folder ? String(folder).replace(/^\/+|\/+$/g, '') : user.id;
+    if (rawFolder.includes('..') || rawFolder.includes('\\')) {
+      return NextResponse.json({ error: 'Invalid folder path' }, { status: 400 });
+    }
+    const safeFolder = rawFolder.replace(/[^a-zA-Z0-9/_-]/g, '_') || user.id;
     const filePath = `${safeFolder}/${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${extension}`;
 
     // Generate signed upload URL from Supabase Admin (bypasses RLS and serverless body size limits)

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, getAuthUser } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { z } from 'zod';
@@ -33,11 +34,12 @@ export async function PUT(
       return NextResponse.json({ error: 'Database connection error' }, { status: 500 });
     }
 
-    const userRole = user.user_metadata?.role || user.app_metadata?.role || 'employee';
-    const isAdmin = userRole === 'admin';
-    if (!isAdmin) {
-      const permCheck = await verifyPermission(user.id, PERMISSION_NODES.FINANCE_MANAGE);
-      if (!permCheck.allowed) {
+    if (!user.isAdmin) {
+      const [permEdit, permManage] = await Promise.all([
+        verifyPermission(user.id, PERMISSION_NODES.FINANCE_EDIT),
+        verifyPermission(user.id, PERMISSION_NODES.FINANCE_MANAGE),
+      ]);
+      if (!permEdit.allowed && !permManage.allowed) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
     }
@@ -46,6 +48,19 @@ export async function PUT(
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid input' }, { status: 400 });
+    }
+
+    const { data: existingPayment } = await supabaseAdmin
+      .from('client_payments')
+      .select('project_id')
+      .eq('id', id)
+      .single();
+    if (!existingPayment) {
+      return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
+    }
+    const branchAccess = await verifyProjectBranchAccess(user, existingPayment.project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
     }
 
     const updateData = {
@@ -88,13 +103,27 @@ export async function DELETE(
       return NextResponse.json({ error: 'Database connection error' }, { status: 500 });
     }
 
-    const userRole = user.user_metadata?.role || user.app_metadata?.role || 'employee';
-    const isAdmin = userRole === 'admin';
-    if (!isAdmin) {
-      const permCheck = await verifyPermission(user.id, PERMISSION_NODES.FINANCE_MANAGE);
-      if (!permCheck.allowed) {
+    if (!user.isAdmin) {
+      const [permDelete, permManage] = await Promise.all([
+        verifyPermission(user.id, PERMISSION_NODES.FINANCE_DELETE),
+        verifyPermission(user.id, PERMISSION_NODES.FINANCE_MANAGE),
+      ]);
+      if (!permDelete.allowed && !permManage.allowed) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
+    }
+
+    const { data: existingPayment } = await supabaseAdmin
+      .from('client_payments')
+      .select('project_id')
+      .eq('id', id)
+      .single();
+    if (!existingPayment) {
+      return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
+    }
+    const branchAccess = await verifyProjectBranchAccess(user, existingPayment.project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
     }
 
     const { error } = await supabaseAdmin

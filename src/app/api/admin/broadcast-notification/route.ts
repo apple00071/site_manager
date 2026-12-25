@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { getAuthUser, supabaseAdmin, verifyCronSecret } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
 import { sendPushNotificationToMultipleUsers } from '@/lib/onesignal';
 import { NotificationService } from '@/lib/notificationService';
@@ -9,8 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
     try {
         // 1. Authorization Check (CRON_SECRET OR Admin Session)
-        const authHeader = req.headers.get('authorization');
-        const isCronAuth = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+        const isCronAuth = verifyCronSecret(req);
 
         const { searchParams } = new URL(req.url);
         const adminUserId = searchParams.get('adminId');

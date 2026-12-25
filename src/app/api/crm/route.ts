@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, getAuthUser } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { getActiveBranch, canAccessBranch } from '@/lib/branch-helper';
 import { isSuperAdminUser } from '@/lib/branch-constants';
 import { NotificationService } from '@/lib/notificationService';
 
@@ -270,16 +270,20 @@ export async function POST(request: NextRequest) {
       ref_no = `${refPrefix}${String(nextSeq).padStart(3, '0')}`;
     }
 
+    const areaSqft = Math.max(0, Number(body.area_sqft) || 0);
+    const quoteValue = Math.max(0, Number(body.quote_value) || 0);
+    const approvedValue = Math.max(0, Number(body.approved_value) || 0);
+
     const newLead: any = {
       ref_no,
       created_date: body.created_date || new Date().toISOString().split('T')[0],
       client_name: body.client_name || 'New Client',
       phone: body.phone || '',
       site_project: body.site_project || '',
-      area_sqft: Number(body.area_sqft) || 0,
-      quote_value: Number(body.quote_value) || 0,
+      area_sqft: areaSqft,
+      quote_value: quoteValue,
       status: body.status || 'Draft',
-      approved_value: Number(body.approved_value) || 0,
+      approved_value: approvedValue,
       assigned_by: body.assigned_by || '',
       follow_up_1: body.follow_up_1 || '',
       follow_up_2: body.follow_up_2 || '',
@@ -438,12 +442,31 @@ export async function PUT(request: NextRequest) {
         updateFields[key] = rawUpdateFields[key];
       }
     }
+    if (!isSuperAdminUser(user)) {
+      delete updateFields.branch;
+    }
+    if (updateFields.area_sqft !== undefined && Number(updateFields.area_sqft) < 0) {
+      return NextResponse.json({ error: 'area_sqft cannot be negative' }, { status: 400 });
+    }
+    if (updateFields.quote_value !== undefined && Number(updateFields.quote_value) < 0) {
+      return NextResponse.json({ error: 'quote_value cannot be negative' }, { status: 400 });
+    }
+    if (updateFields.approved_value !== undefined && Number(updateFields.approved_value) < 0) {
+      return NextResponse.json({ error: 'approved_value cannot be negative' }, { status: 400 });
+    }
 
     // Guard against modifying Approved leads without crm.edit_approved permission
     const { data: currentLeads } = await supabaseAdmin
       .from('quotation_leads')
       .select('id, client_name, ref_no, site_project, status, remarks, quote_value, approved_value, branch, created_by')
       .in('id', ids);
+
+    if (!currentLeads || currentLeads.length === 0) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+    if (currentLeads.some((l: any) => !canAccessBranch(user, l.branch))) {
+      return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
+    }
 
     const hasApprovedLead = currentLeads?.some((l: any) => l.status === 'Approved');
     if (hasApprovedLead) {
@@ -615,11 +638,18 @@ export async function DELETE(request: NextRequest) {
 
     const ids = id.split(',');
 
-    // Guard against deleting Approved leads without crm.edit_approved permission
+    // Guard against deleting Approved leads or leads in another branch
     const { data: currentLeads } = await supabaseAdmin
       .from('quotation_leads')
-      .select('id, status')
+      .select('id, status, branch')
       .in('id', ids);
+
+    if (!currentLeads || currentLeads.length === 0) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+    if (currentLeads.some((l: any) => !canAccessBranch(user, l.branch))) {
+      return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
+    }
 
     const hasApprovedLead = currentLeads?.some((l: any) => l.status === 'Approved');
     if (hasApprovedLead) {

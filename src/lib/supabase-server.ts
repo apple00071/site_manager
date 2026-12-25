@@ -89,6 +89,7 @@ export async function getAuthUser(): Promise<{
         full_name,
         username,
         branch,
+        is_active,
         roles:role_id (
           name,
           role_permissions (
@@ -98,6 +99,10 @@ export async function getAuthUser(): Promise<{
       `)
       .eq('id', authUser.id)
       .single();
+
+    if ((userData as any)?.is_active === false) {
+      return { user: null, role: null, error: 'Account is deactivated' };
+    }
 
     const roleRow = (userData?.roles as any);
     const roleName: string = roleRow?.name || userData?.role || '';
@@ -136,5 +141,18 @@ export async function getAuthUser(): Promise<{
   } catch (err: any) {
     console.error('Error in getAuthUser:', err);
     return { user: null, role: null, error: err.message };
+  }
+}
+
+export function verifyCronSecret(request: Request): boolean {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) return false;
+  const authHeader = request.headers.get('authorization')?.trim();
+  if (authHeader === `Bearer ${secret}`) return true;
+  try {
+    const queryKey = new URL(request.url).searchParams.get('key')?.trim();
+    return queryKey === secret;
+  } catch {
+    return false;
   }
 }

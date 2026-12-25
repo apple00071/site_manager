@@ -10,6 +10,9 @@ export async function GET(request: NextRequest) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
         const { data: permissions, error } = await supabaseAdmin
             .from('permissions')
@@ -40,6 +43,9 @@ export async function GET(request: NextRequest) {
             { code: 'leads.create', module: 'crm', action: 'create_lead', description: 'Create and submit new marketing/sales leads' },
             { code: 'marketing.view', module: 'crm', action: 'view_marketing', description: 'View Marketing & Lead Acquisition dashboard' },
             { code: 'finance.view', module: 'finance', action: 'view', description: 'View finance overview and project financials' },
+            { code: 'finance.create', module: 'finance', action: 'create', description: 'Record client payments' },
+            { code: 'finance.edit', module: 'finance', action: 'edit', description: 'Edit client payments and project budgets' },
+            { code: 'finance.delete', module: 'finance', action: 'delete', description: 'Delete client payments' },
             { code: 'finance.manage', module: 'finance', action: 'manage', description: 'Record, edit, and delete client payments' },
             { code: 'updates.view', module: 'updates', action: 'view', description: 'View project updates' },
             { code: 'updates.create', module: 'updates', action: 'create', description: 'Post project updates' },
@@ -50,6 +56,19 @@ export async function GET(request: NextRequest) {
             { code: 'requirements.delete', module: 'projects', action: 'delete_requirements', description: 'Delete Project Requirements notes' },
             { code: 'reports.view', module: 'reports', action: 'view', description: 'View performance reports' },
             { code: 'reports.export', module: 'reports', action: 'export', description: 'Download & export performance reports' },
+            { code: 'suppliers.view', module: 'vendors', action: 'view_suppliers', description: 'View suppliers list' },
+            { code: 'suppliers.create', module: 'vendors', action: 'create_suppliers', description: 'Create suppliers' },
+            { code: 'vendors.view', module: 'vendors', action: 'view', description: 'View vendors' },
+            { code: 'vendors.create', module: 'vendors', action: 'create', description: 'Create vendors' },
+            { code: 'vendors.edit', module: 'vendors', action: 'edit', description: 'Edit vendors and suppliers' },
+            { code: 'vendors.delete', module: 'vendors', action: 'delete', description: 'Delete vendors and suppliers' },
+            { code: 'tasks.view', module: 'tasks', action: 'view', description: 'View calendar tasks' },
+            { code: 'tasks.create', module: 'tasks', action: 'create', description: 'Create calendar tasks' },
+            { code: 'tasks.edit', module: 'tasks', action: 'edit', description: 'Edit and delete calendar tasks' },
+            { code: 'tasks.bulk', module: 'tasks', action: 'bulk', description: 'Bulk manage tasks' },
+            { code: 'payroll.config', module: 'payroll', action: 'config', description: 'Configure employee salary profiles' },
+            { code: 'roles.view', module: 'users', action: 'view_roles', description: 'View RBAC roles and permissions' },
+            { code: 'roles.manage', module: 'users', action: 'manage_roles', description: 'Manage RBAC roles and permissions' },
         ];
 
         const missingPerms = requiredPermDefs.filter(rp => !permissions?.some((p: any) => p.code === rp.code));
@@ -94,10 +113,11 @@ export async function POST(request: NextRequest) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
-        // Only admins can insert permissions (check user_metadata same as other routes)
-        const userRole = user.user_metadata?.role || user.app_metadata?.role || 'employee';
-        if (userRole !== 'admin') {
+        if (!user.isAdmin) {
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 

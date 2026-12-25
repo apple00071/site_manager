@@ -21,10 +21,14 @@ export async function GET() {
     if (supabaseAdmin) {
       const { data } = await supabaseAdmin
         .from('users')
-        .select('branch, role, designation, full_name')
+        .select('branch, role, designation, full_name, is_active')
         .eq('id', user.id)
         .maybeSingle();
       dbUser = data;
+    }
+
+    if (dbUser?.is_active === false) {
+      return createNoCacheResponse({ authenticated: false, deactivated: true }, { status: 200 });
     }
 
     const enrichedUser = {

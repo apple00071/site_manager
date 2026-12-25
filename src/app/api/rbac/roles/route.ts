@@ -10,6 +10,9 @@ export async function GET(request: NextRequest) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
         const orgSlug = 'apple-interior';
         const { data: org } = await supabaseAdmin
@@ -67,8 +70,11 @@ export async function POST(request: NextRequest) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
-        if (role !== 'admin') {
+        if (!user.isAdmin) {
             return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
         }
 
@@ -136,8 +142,11 @@ export async function PATCH(request: NextRequest) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
-        if (role !== 'admin') {
+        if (!user.isAdmin) {
             return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
         }
 
@@ -185,8 +194,11 @@ export async function DELETE(request: NextRequest) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
-        if (role !== 'admin') {
+        if (!user.isAdmin) {
             return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
         }
 

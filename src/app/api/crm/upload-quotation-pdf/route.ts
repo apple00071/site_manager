@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { canAccessBranch } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,18 @@ export async function POST(request: NextRequest) {
 
     if (!file || !leadId) {
       return NextResponse.json({ error: 'file and lead_id are required' }, { status: 400 });
+    }
+
+    const { data: leadRow } = await supabaseAdmin
+      .from('quotation_leads')
+      .select('id, branch')
+      .eq('id', leadId)
+      .maybeSingle();
+    if (!leadRow) {
+      return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+    }
+    if (!canAccessBranch(user, (leadRow as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
     }
 
     const bytes = await file.arrayBuffer();

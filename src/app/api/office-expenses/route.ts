@@ -5,7 +5,7 @@ import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { NotificationService } from '@/lib/notificationService';
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 import { attachProjectCodes } from '@/lib/projectUtils';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { getActiveBranch, verifyProjectBranchAccess } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -356,7 +356,13 @@ export async function PATCH(request: NextRequest) {
         }
 
         const updateData: any = {};
-        if (amount !== undefined) updateData.amount = parseFloat(amount);
+        if (amount !== undefined) {
+            const parsedAmt = parseFloat(amount);
+            if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+                return NextResponse.json({ error: 'Amount must be greater than 0' }, { status: 400 });
+            }
+            updateData.amount = parsedAmt;
+        }
         if (description !== undefined) updateData.description = description;
         if (category !== undefined) {
             updateData.category = (category && typeof category === 'string' && category.trim()) ? category.trim() : 'General';
@@ -507,6 +513,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
 
+        const parsedAmt = parseFloat(amount);
+        if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+            return NextResponse.json({ error: 'Amount must be greater than 0' }, { status: 400 });
+        }
+
         const safeDescription = (description && typeof description === 'string' && description.trim())
             ? description.trim()
             : ((category && typeof category === 'string' && category.trim()) || (project_id && project_id !== 'office' ? 'Site Expense' : 'Office Expense'));
@@ -514,7 +525,10 @@ export async function POST(request: NextRequest) {
         // If a specific project is selected, record directly in inventory_items
         // so it immediately appears in that project's Expenses tab!
         if (project_id && project_id !== 'office') {
-            const parsedAmt = parseFloat(amount);
+            const branchAccess = await verifyProjectBranchAccess(user, project_id);
+            if (!branchAccess.allowed) {
+                return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+            }
             const { data: item, error: itemError } = await supabaseAdmin
                 .from('inventory_items')
                 .insert({

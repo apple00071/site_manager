@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
 import { checkPermission } from '@/lib/rbac';
+import { canAccessBranch, getActiveBranch, verifyProjectBranchAccess } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const permProjView = await checkPermission(user, 'projects.view', projectId);
     if (!permView.allowed && !permProjView.allowed) {
       return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
+    }
+
+    const branchAccess = await verifyProjectBranchAccess(user, projectId);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
     }
 
     // Fetch requirement notes
@@ -212,13 +218,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // 5. Fetch available leads for quick manual linking if needed (only Approved leads)
-    const { data: allCandidateLeads } = await supabaseAdmin
+    // 5. Fetch available leads for quick manual linking if needed (only Approved leads, scoped to branch)
+    const activeBranch = getActiveBranch(request, user);
+    let candidateLeadsQuery = supabaseAdmin
       .from('quotation_leads')
-      .select('id, ref_no, client_name, site_project, status')
+      .select('id, ref_no, client_name, site_project, status, branch')
       .eq('status', 'Approved')
       .order('created_at', { ascending: false })
       .limit(60);
+    if (activeBranch !== 'all') {
+      candidateLeadsQuery = candidateLeadsQuery.eq('branch', activeBranch);
+    }
+    const { data: allCandidateLeads } = await candidateLeadsQuery;
 
     return NextResponse.json({
       notes: notes || [],
@@ -262,15 +273,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
     }
 
+    const branchAccess = await verifyProjectBranchAccess(user, projectId);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+    }
+
     const body = await request.json();
 
     // Support manually linking a CRM quotation lead to the project
     if (body.link_lead_id) {
       const { data: leadToLink } = await supabaseAdmin
         .from('quotation_leads')
-        .select('ref_no')
+        .select('ref_no, branch')
         .eq('id', body.link_lead_id)
         .single();
+      if (leadToLink && !canAccessBranch(user, leadToLink.branch)) {
+        return NextResponse.json({ error: 'Forbidden: Branch access denied for lead' }, { status: 403 });
+      }
 
       if (leadToLink?.ref_no) {
         const { data: curProj } = await supabaseAdmin

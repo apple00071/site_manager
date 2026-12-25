@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { handleApiError, sanitizeErrorMessage } from '@/lib/errorHandler';
 import { NotificationService } from '@/lib/notificationService';
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
@@ -60,6 +61,11 @@ export async function POST(req: Request) {
     }
 
     const { project_id, user_id, permissions } = parsed.data;
+
+    const branchAccess = await verifyProjectBranchAccess(user, project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+    }
 
     const { data, error } = await supabaseAdmin
       .from('project_members')
@@ -210,6 +216,11 @@ export async function GET(req: Request) {
       );
     }
 
+    const branchAccess = await verifyProjectBranchAccess(user, projectId);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+    }
+
     // Fetch project members with user details using admin client
     const { data: members, error } = await supabaseAdmin
       .from('project_members')
@@ -281,6 +292,11 @@ export async function DELETE(req: Request) {
         { error: 'project_id and user_id are required' },
         { status: 400 }
       );
+    }
+
+    const branchAccess = await verifyProjectBranchAccess(user, projectId);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
     }
 
     // Delete the project member

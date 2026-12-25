@@ -91,6 +91,9 @@ export const PERMISSION_NODES = {
 
     // Finance Permissions
     FINANCE_VIEW: 'finance.view',
+    FINANCE_CREATE: 'finance.create',
+    FINANCE_EDIT: 'finance.edit',
+    FINANCE_DELETE: 'finance.delete',
     FINANCE_MANAGE: 'finance.manage',
 
     // User Management

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { NotificationService } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
@@ -93,10 +94,14 @@ export async function GET(request: NextRequest) {
 
         const userRole = userData?.role || '';
 
-        // Check access
+        // Check access & branch isolation
         const hasAccess = await checkProjectAccess(user.id, projectId, userRole);
         if (!hasAccess) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+        }
+        const branchAccess = await verifyProjectBranchAccess(user, projectId);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         // Parse pagination params
@@ -226,11 +231,15 @@ export async function POST(request: NextRequest) {
 
         const { project_id } = validationResult.data;
 
-        // Check access
+        // Check access & branch isolation
         const userRole = await getUserRole(user.id);
         const hasAccess = await checkProjectAccess(user.id, project_id, userRole);
         if (!hasAccess) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+        }
+        const branchAccess = await verifyProjectBranchAccess(user, project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         // Verify RBAC permission boq.create
@@ -333,6 +342,10 @@ export async function PATCH(request: NextRequest) {
         if (!hasAccess) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
         }
+        const branchAccess = await verifyProjectBranchAccess(user, existing.project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
 
         // Verify RBAC permission boq.edit (or boq.delivery if updating only delivery-related fields)
         const isDeliveryOnlyUpdate = Object.keys(updates).every(k => 
@@ -411,6 +424,10 @@ export async function DELETE(request: NextRequest) {
         if (!hasAccess) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
         }
+        const branchAccess = await verifyProjectBranchAccess(user, existing.project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
 
         // Verify RBAC permission boq.delete
         const { verifyPermission: verifyPermDel } = await import('@/lib/rbac');
@@ -456,12 +473,24 @@ export async function PUT(request: NextRequest) {
         if (!hasAccess) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
         }
+        const branchAccess = await verifyProjectBranchAccess(user, project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
+
+        const { verifyPermission: verifyPermBulk } = await import('@/lib/rbac');
+        const requiredPerm = action === 'delete' ? 'boq.delete' : 'boq.edit';
+        const permBulk = await verifyPermBulk(user.id, requiredPerm, project_id);
+        if (!permBulk.allowed && !user.isAdmin) {
+            return NextResponse.json({ error: `Permission denied: ${requiredPerm} required` }, { status: 403 });
+        }
 
         if (action === 'update_status' && status) {
             const { error } = await supabaseAdmin
                 .from('boq_items')
                 .update({ status })
-                .in('id', item_ids);
+                .in('id', item_ids)
+                .eq('project_id', project_id);
 
             if (error) {
                 console.error('Error bulk updating BOQ:', error);
@@ -475,7 +504,8 @@ export async function PUT(request: NextRequest) {
             const { error } = await supabaseAdmin
                 .from('boq_items')
                 .update({ category })
-                .in('id', item_ids);
+                .in('id', item_ids)
+                .eq('project_id', project_id);
 
             if (error) {
                 console.error('Error bulk updating category:', error);
@@ -489,7 +519,8 @@ export async function PUT(request: NextRequest) {
             const { error } = await supabaseAdmin
                 .from('boq_items')
                 .delete()
-                .in('id', item_ids);
+                .in('id', item_ids)
+                .eq('project_id', project_id);
 
             if (error) {
                 console.error('Error bulk deleting BOQ:', error);

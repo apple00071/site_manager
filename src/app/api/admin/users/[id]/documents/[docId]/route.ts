@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { canAccessBranch } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 
@@ -14,7 +15,7 @@ export async function DELETE(request: Request, context: any) {
           return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
     
-        let hasPermission = userRole === 'admin';
+        let hasPermission = user.isAdmin;
         if (!hasPermission) {
             const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_MANAGE_DOCUMENTS);
             hasPermission = permCheck.allowed;
@@ -22,6 +23,11 @@ export async function DELETE(request: Request, context: any) {
         
         if (!hasPermission) {
             return NextResponse.json({ error: 'Forbidden. You do not have permission to delete documents.' }, { status: 403 });
+        }
+
+        const { data: targetUser } = await supabaseAdmin.from('users').select('branch').eq('id', id).single();
+        if (targetUser && !canAccessBranch(user, targetUser.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
         }
 
         // 2. Get document to find the file_url

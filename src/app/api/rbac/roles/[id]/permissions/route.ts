@@ -13,6 +13,9 @@ export async function GET(
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        if (!user.isAdmin && !user.permissionCodes?.has('roles.view') && !user.permissionCodes?.has('roles.manage') && !user.permissionCodes?.has('users.manage_roles') && !user.permissionCodes?.has('users.view') && !user.permissionCodes?.has('*')) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
 
         const { id: roleId } = await params;
 
@@ -46,7 +49,7 @@ export async function PUT(
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        if (role !== 'admin') {
+        if (!user.isAdmin) {
             return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
         }
 

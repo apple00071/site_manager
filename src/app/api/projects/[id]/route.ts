@@ -7,6 +7,8 @@ import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { NotificationService } from '@/lib/notificationService';
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 import { attachProjectCodes } from '@/lib/projectUtils';
+import { canAccessBranch } from '@/lib/branch-helper';
+import { isSuperAdminUser } from '@/lib/branch-constants';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
@@ -23,7 +25,7 @@ const updateProjectSchema = z.object({
     status: z.string().optional(),
     workflow_stage: z.string().nullable().optional(),
     unified_status: z.string().nullable().optional(),
-    project_budget: z.coerce.number().nullable().optional(),
+    project_budget: z.coerce.number().min(0).nullable().optional(),
     project_notes: z.string().nullable().optional(),
     start_date: z.string().nullable().optional(),
     estimated_completion_date: z.string().nullable().optional(),
@@ -41,7 +43,7 @@ const updateProjectSchema = z.object({
     block_number: z.string().nullable().optional(),
     flat_number: z.string().nullable().optional(),
     floor_number: z.string().nullable().optional(),
-    area_sqft: z.coerce.number().nullable().optional(),
+    area_sqft: z.coerce.number().min(0).nullable().optional(),
 
     // Worker Details
     carpenter_name: z.string().nullable().optional(),
@@ -85,6 +87,11 @@ export async function GET(
         const { user, error: authError } = await getAuthUser();
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); // 401 Unauthorized
+        }
+
+        const viewPerm = await verifyPermission(user, PERMISSION_NODES.PROJECTS_VIEW, id);
+        if (!viewPerm.allowed) {
+            return NextResponse.json({ error: viewPerm.message || 'Forbidden' }, { status: 403 });
         }
 
         const { data: project, error } = await supabaseAdmin
@@ -135,6 +142,10 @@ export async function GET(
 
         if (!project) {
             return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+        }
+
+        if (!canAccessBranch(user, (project as any).branch)) {
+            return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
         }
 
         const projectWithCode = await attachProjectCodes(project);
@@ -190,6 +201,9 @@ export async function PATCH(
         }
 
         const updatePayload: any = { ...parsed.data };
+        if (!isSuperAdminUser(user)) {
+            delete updatePayload.branch;
+        }
         if (updatePayload.assigned_employee_id) {
             updatePayload.designer_id = updatePayload.assigned_employee_id;
             updatePayload.designer_assigned_at = new Date().toISOString();
@@ -203,12 +217,19 @@ export async function PATCH(
             else if (st === 'pending') updatePayload.workflow_stage = 'requirements_upload';
         }
 
-        // Query existing project to detect changes
+        // Query existing project to detect changes and verify branch access
         const { data: existingProject } = await supabaseAdmin
             .from('projects')
-            .select('assigned_employee_id, site_supervisor_id, status, workflow_stage, deadline, estimated_completion_date, title, project_notes')
+            .select('assigned_employee_id, site_supervisor_id, status, workflow_stage, deadline, estimated_completion_date, title, project_notes, branch')
             .eq('id', projectId)
             .single();
+
+        if (!existingProject) {
+            return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, (existingProject as any).branch)) {
+            return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
+        }
 
         let newDesignerAssigned = false;
         if (updatePayload.assigned_employee_id && existingProject && existingProject.assigned_employee_id !== updatePayload.assigned_employee_id) {
@@ -502,20 +523,23 @@ export async function DELETE(
         }
 
         // Verify permission: admin or projects.delete
-        const canDelete = await verifyPermission(user.id, PERMISSION_NODES.PROJECTS_DELETE);
-        if (!canDelete) {
-            return NextResponse.json({ error: 'Permission denied: projects.delete required' }, { status: 403 });
+        const canDelete = await verifyPermission(user, PERMISSION_NODES.PROJECTS_DELETE, projectId);
+        if (!canDelete.allowed) {
+            return NextResponse.json({ error: canDelete.message || 'Permission denied: projects.delete required' }, { status: 403 });
         }
 
-        // Check if project exists
+        // Check if project exists and verify branch
         const { data: project, error: fetchErr } = await supabaseAdmin
             .from('projects')
-            .select('id, title')
+            .select('id, title, branch')
             .eq('id', projectId)
             .single();
 
         if (fetchErr || !project) {
             return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, (project as any).branch)) {
+            return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
         }
 
         // Perform cascade cleanups if any related tables don't have DB cascade

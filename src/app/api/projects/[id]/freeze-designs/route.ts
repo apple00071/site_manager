@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 
@@ -28,6 +29,11 @@ export async function POST(
         const permResult = await verifyPermission(userId, PERMISSION_NODES.DESIGNS_FREEZE, projectId);
         if (!permResult.allowed) {
             return NextResponse.json({ error: permResult.message }, { status: 403 });
+        }
+
+        const branchAccess = await verifyProjectBranchAccess(user, projectId);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         // Check project exists
@@ -96,6 +102,11 @@ export async function DELETE(
             return NextResponse.json({ error: permResult.message }, { status: 403 });
         }
 
+        const branchAccess = await verifyProjectBranchAccess(user, projectId);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
+
         // Unfreeze all designs in the project
         const { data: unfrozenDesigns, error: unfreezeError } = await supabaseAdmin
             .from('design_files')
@@ -141,6 +152,19 @@ export async function GET(
         }
 
         const { id: projectId } = await params;
+
+        const [permDesigns, permProj] = await Promise.all([
+            verifyPermission(user.id, PERMISSION_NODES.DESIGNS_VIEW, projectId),
+            verifyPermission(user.id, PERMISSION_NODES.PROJECTS_VIEW, projectId),
+        ]);
+        if (!permDesigns.allowed && !permProj.allowed && !user.isAdmin) {
+            return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
+        }
+
+        const branchAccess = await verifyProjectBranchAccess(user, projectId);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
 
         // Get freeze status
         const { data: designs, error } = await supabaseAdmin

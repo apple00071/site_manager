@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { getActiveBranch } from '@/lib/branch-helper';
 import { createNoCacheResponse } from '@/lib/apiHelpers';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
     }
 
     // Authorization check: Admins always allowed, or check RBAC permission
-    if (role !== 'admin') {
+    if (!authUser.isAdmin) {
       const permCheck = await verifyPermission(authUser.id, PERMISSION_NODES.TELEMETRY_VIEW);
       if (!permCheck.allowed) {
         return NextResponse.json(
@@ -48,7 +49,8 @@ export async function GET(req: Request) {
           full_name,
           email,
           role,
-          designation
+          designation,
+          branch
         )
       `)
       .gte('created_at', fiveMinutesAgo)
@@ -59,9 +61,12 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: recentError.message }, { status: 500 });
     }
 
+    const activeBranch = getActiveBranch(req as any, authUser);
+
     const activeUsersMap = new Map<string, any>();
     for (const act of (recentActivities || [])) {
       if (!act.users) continue;
+      if (activeBranch !== 'all' && ((act.users as any).branch || 'Kukatpally') !== activeBranch) continue;
       const userId = act.user_id;
       if (!activeUsersMap.has(userId)) {
         activeUsersMap.set(userId, {
@@ -101,7 +106,8 @@ export async function GET(req: Request) {
         users:user_id (
           email,
           full_name,
-          designation
+          designation,
+          branch
         )
       `)
       .order('created_at', { ascending: false })
@@ -111,13 +117,17 @@ export async function GET(req: Request) {
       console.error('Error fetching raw logs:', rawLogsError);
     }
 
+    const filteredRawLogs = activeBranch === 'all'
+      ? (rawLogs || [])
+      : (rawLogs || []).filter((log: any) => ((log.users as any)?.branch || 'Kukatpally') === activeBranch);
+
     return createNoCacheResponse({
       success: true,
       data: {
         liveUsers,
         heavyUsers24h: heavy24h || [],
         heavyUsers7d: heavy7d || [],
-        recentLogs: rawLogs || []
+        recentLogs: filteredRawLogs
       }
     });
 

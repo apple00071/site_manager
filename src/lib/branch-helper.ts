@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { AuthUser } from '@/lib/supabase-server';
+import { AuthUser, supabaseAdmin } from '@/lib/supabase-server';
 import { Branch, BranchFilter, DEFAULT_BRANCH, isValidBranch, isSuperAdminUser } from '@/lib/branch-constants';
 
 /**
@@ -38,4 +38,36 @@ export function getActiveBranch(request: NextRequest, user: AuthUser): BranchFil
   }
 
   return DEFAULT_BRANCH;
+}
+
+/**
+ * Verifies whether a user is allowed to access/modify a record in `targetBranch`.
+ * Super admins can access any branch; non-super-admins are restricted to their assigned branch.
+ */
+export function canAccessBranch(user: AuthUser, targetBranch?: string | null): boolean {
+  if (isSuperAdminUser(user)) return true;
+  if (!targetBranch || !isValidBranch(targetBranch)) return true;
+  const userBranch = isValidBranch(user.branch)
+    ? user.branch
+    : isValidBranch(user.user_metadata?.branch)
+    ? user.user_metadata?.branch
+    : DEFAULT_BRANCH;
+  return targetBranch === userBranch;
+}
+
+export async function verifyProjectBranchAccess(
+  user: AuthUser,
+  projectId: string
+): Promise<{ allowed: true; project: any } | { allowed: false; status: number; error: string }> {
+  if (!supabaseAdmin) return { allowed: false, status: 500, error: 'Database connection failed' };
+  const { data: project, error } = await supabaseAdmin
+    .from('projects')
+    .select('id, branch')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error || !project) return { allowed: false, status: 404, error: 'Project not found' };
+  if (!canAccessBranch(user, (project as any).branch)) {
+    return { allowed: false, status: 403, error: 'Forbidden: Project belongs to another branch' };
+  }
+  return { allowed: true, project };
 }

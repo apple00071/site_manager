@@ -4,6 +4,9 @@ import { NotificationService } from '@/lib/notificationService';
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 import { createNoCacheResponse } from '@/lib/apiHelpers';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyPermission } from '@/lib/rbac';
+import { PERMISSION_NODES } from '@/lib/rbac-constants';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 
 // Force dynamic rendering - never cache design files
 export const dynamic = 'force-dynamic';
@@ -43,6 +46,15 @@ export async function GET(request: NextRequest) {
 
     if (!project_id) {
       return NextResponse.json({ error: 'project_id is required' }, { status: 400 });
+    }
+
+    const viewPerm = await verifyPermission(user, PERMISSION_NODES.DESIGNS_VIEW, project_id);
+    if (!viewPerm.allowed) {
+      return NextResponse.json({ error: viewPerm.message || 'Forbidden' }, { status: 403 });
+    }
+    const branchCheck = await verifyProjectBranchAccess(user, project_id);
+    if (!branchCheck.allowed) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
 
     // Fetch design files with user information and comments
@@ -127,6 +139,15 @@ export async function POST(request: NextRequest) {
     }
 
     const { project_id, file_name, file_url, file_type, category } = parsed.data;
+
+    const uploadPerm = await verifyPermission(user, PERMISSION_NODES.DESIGNS_UPLOAD, project_id);
+    if (!uploadPerm.allowed) {
+      return NextResponse.json({ error: uploadPerm.message || 'Forbidden' }, { status: 403 });
+    }
+    const branchCheck = await verifyProjectBranchAccess(user, project_id);
+    if (!branchCheck.allowed) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
+    }
 
     // P0: Check if any design in this category is frozen
     const { data: existingFrozen } = await supabaseAdmin

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { NotificationService } from '@/lib/notificationService';
 import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 const deliveryConfirmSchema = z.object({
     project_id: z.string().uuid(),
     item_ids: z.array(z.string().uuid()).min(1, 'At least one item must be selected'),
-    delivered_quantities: z.record(z.string(), z.number()).optional(),
+    delivered_quantities: z.record(z.string(), z.number().min(0)).optional(),
     delivery_date: z.string().optional(),
     delivery_challan_url: z.string().optional().nullable(),
     delivery_notes: z.string().optional().nullable(),
@@ -67,6 +68,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Project not found' }, { status: 404 });
         }
 
+        const branchAccess = await verifyProjectBranchAccess(user, project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+        }
+
         // Comprehensive Authorization Check:
         // 1. Admin or Admin HR
         const isAdmin = user.isAdmin ||
@@ -117,6 +123,7 @@ export async function POST(request: NextRequest) {
         const { data: existingItems, error: itemsError } = await supabaseAdmin
             .from('boq_items')
             .select('id, item_name, quantity, unit, bill_number')
+            .eq('project_id', project_id)
             .in('id', item_ids);
 
         if (itemsError || !existingItems || existingItems.length === 0) {
@@ -177,7 +184,8 @@ export async function POST(request: NextRequest) {
             const { error: updErr } = await supabaseAdmin
                 .from('boq_items')
                 .update(updatePayload)
-                .eq('id', item.id);
+                .eq('id', item.id)
+                .eq('project_id', project_id);
 
             if (updErr) {
                 console.error(`Failed to update boq_item ${item.id}:`, updErr);

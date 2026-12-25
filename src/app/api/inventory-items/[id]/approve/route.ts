@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { NotificationService } from '@/lib/notificationService';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 
@@ -36,6 +37,19 @@ export async function PATCH(
         // Only admins or authorized users can approve/reject
         if (!hasApprovalPermission) {
             return NextResponse.json({ error: 'Forbidden: You lack permission to approve/reject items' }, { status: 403 });
+        }
+
+        const { data: existingItem } = await supabaseAdmin
+            .from('inventory_items')
+            .select('project_id')
+            .eq('id', id)
+            .single();
+        if (!existingItem) {
+            return NextResponse.json({ error: 'Item not found' }, { status: 404 });
+        }
+        const branchAccess = await verifyProjectBranchAccess(user, existingItem.project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         const updateData: any = {

@@ -3,6 +3,7 @@ import { supabaseAdmin, getAuthUser } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { NotificationService } from '@/lib/notificationService';
+import { canAccessBranch, getActiveBranch } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
             .from('leaves')
             .select(`
                 *,
-                user:users!user_id(full_name, email)
+                user:users!user_id(full_name, email, branch)
             `)
             .order('created_at', { ascending: false });
 
@@ -49,7 +50,12 @@ export async function GET(request: NextRequest) {
 
         if (error) throw error;
 
-        return NextResponse.json({ leaves: leaves || [] });
+        const activeBranch = getActiveBranch(request, user);
+        const filteredLeaves = activeBranch === 'all'
+            ? (leaves || [])
+            : (leaves || []).filter((l: any) => (l.user?.branch || 'Kukatpally') === activeBranch);
+
+        return NextResponse.json({ leaves: filteredLeaves });
     } catch (error: any) {
         console.error('Error fetching leaves:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -148,12 +154,16 @@ export async function PATCH(request: NextRequest) {
         // Fetch existing leave to check permissions and get data for notification
         const { data: existing, error: fetchError } = await supabaseAdmin
             .from('leaves')
-            .select('*')
+            .select('*, user:users!user_id(branch)')
             .eq('id', id)
             .single();
 
         if (fetchError || !existing) {
             return NextResponse.json({ error: 'Leave request not found' }, { status: 404 });
+        }
+
+        if (!canAccessBranch(user, (existing as any).user?.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
         }
 
         const { data: userData } = await supabaseAdmin
@@ -240,7 +250,7 @@ export async function DELETE(request: NextRequest) {
         // Fetch existing leave to check ownership and status
         const { data: existing, error: fetchError } = await supabaseAdmin
             .from('leaves')
-            .select('user_id, status')
+            .select('user_id, status, user:users!user_id(branch)')
             .eq('id', id)
             .single();
 
@@ -248,13 +258,10 @@ export async function DELETE(request: NextRequest) {
             return NextResponse.json({ error: 'Leave request not found' }, { status: 404 });
         }
 
-        const { data: userData } = await supabaseAdmin
-            .from('users')
-            .select('role')
-            .eq('id', user.id)
-            .single();
-
-        const isAdmin = userData?.role === 'admin';
+        const isAdmin = user.isAdmin;
+        if (isAdmin && !canAccessBranch(user, (existing as any).user?.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+        }
 
         // Only owners of pending leaves or admins can delete
         if (!isAdmin && (existing.user_id !== user.id || existing.status !== 'pending')) {

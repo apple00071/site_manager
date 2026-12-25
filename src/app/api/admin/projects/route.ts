@@ -7,7 +7,8 @@ import { createNoCacheResponse } from '@/lib/apiHelpers';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { attachProjectCodes, invalidateProjectCodeCache } from '@/lib/projectUtils';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { getActiveBranch, canAccessBranch } from '@/lib/branch-helper';
+import { isSuperAdminUser } from '@/lib/branch-constants';
 
 // Optimize caching for projects API
 export const dynamic = 'force-dynamic';
@@ -102,8 +103,7 @@ export async function GET(request: NextRequest) {
     }
 
     const userId = user.id;
-    const userRole = (user.user_metadata?.role || user.app_metadata?.role || 'employee') as string;
-    const isAdmin = userRole === 'admin';
+    const isAdmin = user.isAdmin;
     const targetUserId = searchParams.get('userId');
 
     // RBAC: Check projects.view_all permission using in-memory AuthUser (0 DB hits)
@@ -282,6 +282,11 @@ export async function GET(request: NextRequest) {
 
     // Apply branch filter for active or employee branch
     const activeBranch = getActiveBranch(request, user);
+    if (projectId && responseData && !Array.isArray(responseData)) {
+      if (!canAccessBranch(user, (responseData as any).branch || (responseData as any).creator?.branch)) {
+        return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+      }
+    }
     if (activeBranch !== 'all' && !projectId && Array.isArray(responseData)) {
       responseData = responseData.filter((p: any) => {
         if (p.branch) return p.branch === activeBranch;
@@ -404,7 +409,9 @@ export async function POST(req: Request) {
     };
 
     const activeBranch = getActiveBranch(req as any, user);
-    const branchToSave = (body as any).branch || (activeBranch !== 'all' ? activeBranch : (user.branch || 'Kukatpally'));
+    const branchToSave = (isSuperAdminUser(user) && (body as any).branch)
+      ? (body as any).branch
+      : (activeBranch !== 'all' ? activeBranch : (user.branch || 'Kukatpally'));
     (projectData as any).branch = branchToSave;
 
     // Insert the new project

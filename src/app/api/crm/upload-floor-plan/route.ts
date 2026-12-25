@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { canAccessBranch } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -95,12 +96,15 @@ export async function POST(request: NextRequest) {
     if (leadId) {
       const { data: leadData, error: fetchErr } = await supabaseAdmin
         .from('quotation_leads')
-        .select('id, remarks, floor_plan_url, floor_plan_name, attachments')
+        .select('id, branch, remarks, floor_plan_url, floor_plan_name, attachments')
         .eq('id', leadId)
         .single();
 
       if (fetchErr || !leadData) {
         return NextResponse.json({ error: `Lead not found: ${fetchErr?.message || leadId}` }, { status: 404 });
+      }
+      if (!canAccessBranch(user, leadData.branch)) {
+        return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
       }
 
       const currentRemarks = leadData.remarks || '';
@@ -203,12 +207,15 @@ export async function DELETE(request: NextRequest) {
 
     const { data: leadData, error: fetchErr } = await supabaseAdmin
       .from('quotation_leads')
-      .select('id, remarks, floor_plan_url, floor_plan_name, attachments')
+      .select('id, branch, remarks, floor_plan_url, floor_plan_name, attachments')
       .eq('id', leadId)
       .single();
 
     if (fetchErr || !leadData) {
       return NextResponse.json({ error: `Lead not found: ${fetchErr?.message || leadId}` }, { status: 404 });
+    }
+    if (!canAccessBranch(user, leadData.branch)) {
+      return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
     }
 
     const currentRemarks = leadData.remarks || '';

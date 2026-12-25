@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
 import { calculateQuotationTotals } from '@/lib/quotationTotals';
+import { canAccessBranch } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,8 +31,26 @@ export async function GET(request: NextRequest) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const [permView, permLead] = await Promise.all([
+    verifyPermission(user, 'crm.view'),
+    verifyPermission(user, 'leads.create'),
+  ]);
+  if (!user.isAdmin && !permView.allowed && !permLead.allowed) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   const leadId = request.nextUrl.searchParams.get('lead_id');
   if (!leadId) return NextResponse.json({ error: 'lead_id required' }, { status: 400 });
+
+  const { data: leadRow } = await supabaseAdmin
+    .from('quotation_leads')
+    .select('id, branch')
+    .eq('id', leadId)
+    .maybeSingle();
+  if (!leadRow) return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+  if (!canAccessBranch(user, (leadRow as any).branch)) {
+    return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
+  }
 
   const { data: quotations, error } = await supabaseAdmin
     .from('quotations')
@@ -48,6 +67,14 @@ export async function POST(request: NextRequest) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const [permManage, permLead] = await Promise.all([
+    verifyPermission(user, 'crm.manage'),
+    verifyPermission(user, 'leads.create'),
+  ]);
+  if (!user.isAdmin && !permManage.allowed && !permLead.allowed) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   const body = await request.json();
   const { lead_id, items, discount_type, discount_value, gst_rate, waive_gst, notes, material_specs } = body;
 
@@ -57,6 +84,20 @@ export async function POST(request: NextRequest) {
 
   if (items.length === 0) {
     return NextResponse.json({ error: 'Quotation must include at least one item' }, { status: 400 });
+  }
+
+  if (Number(discount_value) < 0 || Number(gst_rate) < 0 || items.some((i: any) => Number(i.amount) < 0 || Number(i.rate) < 0)) {
+    return NextResponse.json({ error: 'Amounts, rates, discount, and GST cannot be negative' }, { status: 400 });
+  }
+
+  const { data: leadRow } = await supabaseAdmin
+    .from('quotation_leads')
+    .select('id, branch')
+    .eq('id', lead_id)
+    .maybeSingle();
+  if (!leadRow) return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+  if (!canAccessBranch(user, (leadRow as any).branch)) {
+    return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
   }
 
   // Once quotation is approved, only admin or users with crm.edit_approved can create new versions or modify
@@ -165,11 +206,33 @@ export async function PUT(request: NextRequest) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const [permManage, permLead] = await Promise.all([
+    verifyPermission(user, 'crm.manage'),
+    verifyPermission(user, 'leads.create'),
+  ]);
+  if (!user.isAdmin && !permManage.allowed && !permLead.allowed) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   const body = await request.json();
   const { id, lead_id, items, discount_type, discount_value, gst_rate, waive_gst, notes, material_specs } = body;
 
   if (!id || !lead_id || !Array.isArray(items)) {
     return NextResponse.json({ error: 'id, lead_id and items required' }, { status: 400 });
+  }
+
+  if (Number(discount_value) < 0 || Number(gst_rate) < 0 || items.some((i: any) => Number(i.amount) < 0 || Number(i.rate) < 0)) {
+    return NextResponse.json({ error: 'Amounts, rates, discount, and GST cannot be negative' }, { status: 400 });
+  }
+
+  const { data: leadRow } = await supabaseAdmin
+    .from('quotation_leads')
+    .select('id, branch')
+    .eq('id', lead_id)
+    .maybeSingle();
+  if (!leadRow) return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
+  if (!canAccessBranch(user, (leadRow as any).branch)) {
+    return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
   }
 
   if (items.length === 0) {
@@ -217,6 +280,7 @@ export async function PUT(request: NextRequest) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
+    .eq('lead_id', lead_id)
     .select()
     .single();
 
@@ -272,6 +336,11 @@ export async function DELETE(request: NextRequest) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const permManage = await verifyPermission(user, 'crm.manage');
+  if (!user.isAdmin && !permManage.allowed) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   const id = request.nextUrl.searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
@@ -282,6 +351,14 @@ export async function DELETE(request: NextRequest) {
     .single();
 
   if (qData?.lead_id) {
+    const { data: leadRow } = await supabaseAdmin
+      .from('quotation_leads')
+      .select('branch')
+      .eq('id', qData.lead_id)
+      .maybeSingle();
+    if (leadRow && !canAccessBranch(user, (leadRow as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: Lead belongs to another branch' }, { status: 403 });
+    }
     const check = await checkAdminIfApproved(user.id, qData.lead_id);
     if (!check.allowed) {
       return NextResponse.json({ error: check.error }, { status: 403 });

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { canAccessBranch } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 
@@ -15,7 +16,7 @@ export async function GET(request: Request, context: any) {
     }
     
     // Only admins, the employee themselves, or users with manage_documents permission can view documents
-    let canView = userRole === 'admin' || user.id === id;
+    let canView = user.isAdmin || user.id === id;
     if (!canView) {
         const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_MANAGE_DOCUMENTS);
         canView = permCheck.allowed;
@@ -23,6 +24,13 @@ export async function GET(request: Request, context: any) {
     
     if (!canView) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    if (user.id !== id) {
+      const { data: targetUser } = await supabaseAdmin.from('users').select('branch').eq('id', id).single();
+      if (targetUser && !canAccessBranch(user, targetUser.branch)) {
+        return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+      }
     }
 
     // 2. Fetch documents
@@ -70,7 +78,7 @@ export async function POST(request: Request, context: any) {
           return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
     
-        let hasPermission = userRole === 'admin';
+        let hasPermission = user.isAdmin;
         if (!hasPermission) {
             const permCheck = await verifyPermission(user.id, PERMISSION_NODES.USERS_MANAGE_DOCUMENTS);
             hasPermission = permCheck.allowed;
@@ -78,6 +86,14 @@ export async function POST(request: Request, context: any) {
         
         if (!hasPermission) {
             return NextResponse.json({ error: 'Forbidden. You do not have permission to upload documents.' }, { status: 403 });
+        }
+
+        const { data: targetUser } = await supabaseAdmin.from('users').select('branch').eq('id', id).single();
+        if (!targetUser) {
+            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, targetUser.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
         }
 
         const formData = await request.formData();

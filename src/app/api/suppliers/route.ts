@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { getActiveBranch, canAccessBranch } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,9 +94,24 @@ function parseWageMeta(row: any) {
 // GET /api/suppliers - List all suppliers
 export async function GET(request: NextRequest) {
     try {
-        const { user, error: authError } = await getAuthUser();
+        const { user, error: authError, role } = await getAuthUser();
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (role === 'client') {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+        if (role !== 'admin' && !user.isAdmin) {
+            const { checkPermission } = await import('@/lib/rbac');
+            const [p1, p2, p3, p4] = await Promise.all([
+                checkPermission(user.id, 'suppliers.view'),
+                checkPermission(user.id, 'vendors.view'),
+                checkPermission(user.id, 'suppliers.create'),
+                checkPermission(user.id, 'boq.view'),
+            ]);
+            if (!p1.allowed && !p2.allowed && !p3.allowed && !p4.allowed) {
+                return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
+            }
         }
 
         const searchParams = request.nextUrl.searchParams;
@@ -252,6 +267,19 @@ export async function PATCH(request: NextRequest) {
             return NextResponse.json({ error: 'Supplier ID is required' }, { status: 400 });
         }
 
+        const { data: existingSup } = await supabaseAdmin
+            .from('suppliers')
+            .select('id, creator:created_by(branch)')
+            .eq('id', id)
+            .single();
+        if (!existingSup) {
+            return NextResponse.json({ error: 'Supplier not found' }, { status: 404 });
+        }
+        const supBranch = (existingSup as any).branch || (existingSup as any).creator?.branch;
+        if (supBranch && !canAccessBranch(user, supBranch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+        }
+
         const validationResult = supplierSchema.partial().safeParse(updates);
 
         if (!validationResult.success) {
@@ -356,6 +384,19 @@ export async function DELETE(request: NextRequest) {
         const id = request.nextUrl.searchParams.get('id');
         if (!id) {
             return NextResponse.json({ error: 'Supplier ID is required' }, { status: 400 });
+        }
+
+        const { data: existingSup } = await supabaseAdmin
+            .from('suppliers')
+            .select('id, creator:created_by(branch)')
+            .eq('id', id)
+            .single();
+        if (!existingSup) {
+            return NextResponse.json({ error: 'Supplier not found' }, { status: 404 });
+        }
+        const supBranch = (existingSup as any).branch || (existingSup as any).creator?.branch;
+        if (supBranch && !canAccessBranch(user, supBranch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
         }
 
         const { error } = await supabaseAdmin

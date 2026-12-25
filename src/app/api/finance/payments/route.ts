@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, getAuthUser } from '@/lib/supabase-server';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { getActiveBranch, verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -31,9 +31,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database connection error' }, { status: 500 });
     }
 
-    const userRole = user.user_metadata?.role || user.app_metadata?.role || 'employee';
-    const isAdmin = userRole === 'admin';
-    if (!isAdmin) {
+    if (!user.isAdmin) {
       const permCheck = await verifyPermission(user.id, PERMISSION_NODES.FINANCE_VIEW);
       if (!permCheck.allowed) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -42,6 +40,12 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get('projectId');
+    if (projectId) {
+      const branchAccess = await verifyProjectBranchAccess(user, projectId);
+      if (!branchAccess.allowed) {
+        return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
+      }
+    }
     const search = searchParams.get('search');
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
@@ -156,12 +160,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database connection error' }, { status: 500 });
     }
 
-    const userRole = user.user_metadata?.role || user.app_metadata?.role || 'employee';
-    const isAdmin = userRole === 'admin';
-    if (!isAdmin) {
-      const permCheck = await verifyPermission(user.id, PERMISSION_NODES.FINANCE_MANAGE);
-      if (!permCheck.allowed) {
-        return NextResponse.json({ error: 'Forbidden: missing finance.manage permission' }, { status: 403 });
+    if (!user.isAdmin) {
+      const [permCreate, permManage] = await Promise.all([
+        verifyPermission(user.id, PERMISSION_NODES.FINANCE_CREATE),
+        verifyPermission(user.id, PERMISSION_NODES.FINANCE_MANAGE),
+      ]);
+      if (!permCreate.allowed && !permManage.allowed) {
+        return NextResponse.json({ error: 'Forbidden: missing finance.create permission' }, { status: 403 });
       }
     }
 
@@ -169,6 +174,11 @@ export async function POST(request: NextRequest) {
     const parsed = paymentSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid input' }, { status: 400 });
+    }
+
+    const branchAccess = await verifyProjectBranchAccess(user, parsed.data.project_id);
+    if (!branchAccess.allowed) {
+      return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
     }
 
     const paymentData = {

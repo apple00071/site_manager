@@ -7,10 +7,8 @@ import { PERMISSION_NODES } from '@/lib/rbac-constants';
 export const dynamic = 'force-dynamic';
 
 async function checkAuthorization(user: any, role?: string | null, requiredPerm: string = PERMISSION_NODES.POPUPS_VIEW): Promise<boolean> {
-  if (role === 'admin') return true;
-  const designation = (user?.designation || '').toLowerCase();
-  if (designation.includes('it')) return true;
-  const permCheck = await verifyPermission(user.id, requiredPerm as any);
+  if (user?.isAdmin || role === 'admin') return true;
+  const permCheck = await verifyPermission(user, requiredPerm as any);
   return permCheck.allowed;
 }
 

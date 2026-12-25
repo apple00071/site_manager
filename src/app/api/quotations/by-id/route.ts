@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { canAccessBranch } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { verifyPermission } = await import('@/lib/rbac');
-  const perm = await verifyPermission(user.id, 'crm.view');
+  const perm = await verifyPermission(user, 'crm.view');
   if (!perm.allowed) return NextResponse.json({ error: 'Permission denied: crm.view required' }, { status: 403 });
 
   const id = request.nextUrl.searchParams.get('id');
@@ -23,6 +24,11 @@ export async function GET(request: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+  const leadBranch = (data as any).quotation_leads?.branch;
+  if (!canAccessBranch(user, leadBranch)) {
+    return NextResponse.json({ error: 'Forbidden: Quotation belongs to another branch' }, { status: 403 });
+  }
 
   return NextResponse.json({ data });
 }

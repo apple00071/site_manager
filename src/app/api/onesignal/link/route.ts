@@ -17,8 +17,8 @@ export async function POST(request: NextRequest) {
 
         const { oneSignalId } = await request.json();
 
-        if (!oneSignalId || typeof oneSignalId !== 'string') {
-            return NextResponse.json({ error: 'OneSignal ID is required' }, { status: 400 });
+        if (!oneSignalId || typeof oneSignalId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(oneSignalId)) {
+            return NextResponse.json({ error: 'Valid OneSignal UUID is required' }, { status: 400 });
         }
 
         // Reactive config lookup

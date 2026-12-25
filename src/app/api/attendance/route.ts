@@ -4,7 +4,7 @@ import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { getTodayDateString } from '@/lib/dateUtils';
 import { NotificationService } from '@/lib/notificationService';
-import { getActiveBranch } from '@/lib/branch-helper';
+import { canAccessBranch, getActiveBranch } from '@/lib/branch-helper';
 
 /**
  * GET: Fetch attendance logs
@@ -59,8 +59,14 @@ export async function GET(request: NextRequest) {
         }
 
         if (latestOnly) {
-            // For latestOnly (widget), scope to the targeted user (specified userId or requesting user)
-            const targetUserId = userId || userResult.user.id;
+            // For latestOnly (widget), scope to the targeted user (only allow other userId if canViewAll + branch access)
+            const targetUserId = canViewAll ? (userId || userResult.user.id) : userResult.user.id;
+            if (canViewAll && userId && userId !== userResult.user.id) {
+                const { data: targetUser } = await supabaseAdmin.from('users').select('branch').eq('id', userId).single();
+                if (targetUser && !canAccessBranch(userResult.user, targetUser.branch)) {
+                    return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+                }
+            }
 
             // First check if there is an open record (check_out IS NULL) for this user
             const { data: openData } = await supabaseAdmin
@@ -312,6 +318,18 @@ export async function PATCH(request: NextRequest) {
 
         if (!['approved', 'rejected'].includes(status)) {
             return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+        }
+
+        const { data: existingAtt } = await supabaseAdmin
+            .from('attendance')
+            .select('user_id, users:user_id(branch)')
+            .eq('id', id)
+            .single();
+        if (!existingAtt) {
+            return NextResponse.json({ error: 'Attendance record not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(userResult.user, (existingAtt as any).users?.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
         }
 
         const updateData: any = {

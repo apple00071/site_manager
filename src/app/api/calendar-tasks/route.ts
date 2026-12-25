@@ -80,6 +80,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!user.isAdmin) {
+      const { verifyPermission } = await import('@/lib/rbac');
+      const perm = await verifyPermission(user.id, 'tasks.create');
+      if (!perm.allowed) {
+        return NextResponse.json({ error: 'Forbidden: tasks.create permission required' }, { status: 403 });
+      }
+    }
+
     const url = new URL(request.url);
     const startParam = url.searchParams.get('start');
     const endParam = url.searchParams.get('end');
@@ -116,14 +124,14 @@ export async function GET(request: NextRequest) {
       .lte('start_at', range.end.toISOString())
       .order('start_at', { ascending: true });
 
-    if (assignedFilter && assignedFilter !== 'all') {
+    const { verifyPermission } = await import('@/lib/rbac');
+    const canViewAllTasks = user.isAdmin || (await verifyPermission(user.id, 'projects.view_all')).allowed;
+
+    if (assignedFilter && assignedFilter !== 'all' && (canViewAllTasks || assignedFilter === user.id)) {
       // Use contains operator for array column
       query = query.contains('assigned_to', [assignedFilter]);
-    } else if (userRole !== 'admin') {
-      // In Supabase/PostgREST, there isn't a direct 'or' for 'contains' in the same way as EQ. 
-      // We might need to use a raw filter or stay with simple OR if we keep a single primary assigned_to_id.
-      // However, we've moved to arrays. The best way for 'assigned_to contains user.id OR created_by equals user.id'
-      // is to use a filter string.
+    } else if (!canViewAllTasks) {
+      // Restrict non-privileged users to tasks assigned to them or created by them
       query = query.or(`assigned_to.cs.{"${user.id}"},created_by.eq.${user.id}`);
     }
 
@@ -185,6 +193,14 @@ export async function POST(request: NextRequest) {
     const { user, error: authError } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!user.isAdmin) {
+      const { verifyPermission } = await import('@/lib/rbac');
+      const perm = await verifyPermission(user.id, 'tasks.create');
+      if (!perm.allowed) {
+        return NextResponse.json({ error: 'Forbidden: tasks.create permission required' }, { status: 403 });
+      }
     }
 
     const body = await request.json();
@@ -345,6 +361,14 @@ export async function PATCH(request: NextRequest) {
     const { user, error: authError } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!user.isAdmin) {
+      const { verifyPermission } = await import('@/lib/rbac');
+      const perm = await verifyPermission(user.id, 'tasks.create');
+      if (!perm.allowed) {
+        return NextResponse.json({ error: 'Forbidden: tasks.create permission required' }, { status: 403 });
+      }
     }
 
     const body = await request.json();
@@ -545,6 +569,14 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!user.isAdmin) {
+      const { verifyPermission } = await import('@/lib/rbac');
+      const perm = await verifyPermission(user.id, 'tasks.create');
+      if (!perm.allowed) {
+        return NextResponse.json({ error: 'Forbidden: tasks.create permission required' }, { status: 403 });
+      }
+    }
+
     const body = await request.json();
     const id = typeof body?.id === 'string' ? body.id : null;
 
@@ -562,11 +594,11 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
 
-    const userRole = (user.user_metadata?.role || user.app_metadata?.role || 'employee') as string;
-
-    if (userRole !== 'admin') {
+    if (!user.isAdmin) {
+      const { verifyPermission } = await import('@/lib/rbac');
+      const perm = await verifyPermission(user.id, 'tasks.edit');
       const isAssigned = Array.isArray(existing.assigned_to) && existing.assigned_to.includes(user.id);
-      if (existing.created_by !== user.id && !isAssigned) {
+      if (!perm.allowed && existing.created_by !== user.id && !isAssigned) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
     }

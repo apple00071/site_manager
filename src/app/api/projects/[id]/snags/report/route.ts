@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase-server';
+import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyPermission } from '@/lib/rbac';
+import { PERMISSION_NODES } from '@/lib/rbac-constants';
+import { canAccessBranch } from '@/lib/branch-helper';
 import { generateSnagReport } from '@/lib/reports/snagPdfGenerator';
 
 export async function POST(
@@ -7,7 +10,16 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
+        const { user, error: authError } = await getAuthUser();
+        if (authError || !user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
         const { id: projectId } = await params;
+        const perm = await verifyPermission(user, PERMISSION_NODES.SNAGS_VIEW, projectId);
+        if (!perm.allowed) {
+            return NextResponse.json({ error: perm.message || 'Forbidden' }, { status: 403 });
+        }
 
         // 1. Fetch Project and Snags
         const { data: project, error: pError } = await supabaseAdmin
@@ -18,6 +30,9 @@ export async function POST(
 
         if (pError || !project) {
             return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, (project as any).branch)) {
+            return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
         }
 
         const { data: snags, error: sError } = await supabaseAdmin

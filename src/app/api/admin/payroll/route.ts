@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { calculateWorkingDays } from '@/lib/payrollUtils';
 import { getAuthUser } from '@/lib/supabase-server';
+import { canAccessBranch, getActiveBranch } from '@/lib/branch-helper';
 import { verifyPermission } from '@/lib/rbac';
 
 // Initialize a Supabase client with the service role key to bypass RLS for admin tasks
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const isAdmin = role === 'admin';
+        const isAdmin = user.isAdmin;
         const permView = await verifyPermission(user.id, 'payroll.view');
         const permManage = await verifyPermission(user.id, 'payroll.manage');
 
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
 
         let query = supabaseAdmin.from('payrolls').select(`
       *,
-      users:user_id ( full_name, role, designation )
+      users:user_id ( full_name, role, designation, branch )
     `).order('created_at', { ascending: false });
 
         if (userId) query = query.eq('user_id', userId);
@@ -43,7 +44,11 @@ export async function GET(request: Request) {
         const { data, error } = await query;
 
         if (error) throw error;
-        return NextResponse.json(data);
+        const activeBranch = getActiveBranch(request as any, user);
+        const filtered = activeBranch === 'all'
+            ? data
+            : (data || []).filter((p: any) => (p.users?.branch || 'Kukatpally') === activeBranch);
+        return NextResponse.json(filtered);
     } catch (error: any) {
         console.error('Error fetching payrolls:', error);
         return NextResponse.json({ error: error.message }, { status: 500 });
@@ -58,7 +63,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const isAdmin = role === 'admin';
+        const isAdmin = user.isAdmin;
         const permManage = await verifyPermission(user.id, 'payroll.manage');
 
         if (!isAdmin && !permManage.allowed) {
@@ -72,12 +77,22 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Missing required parameters (month/year)' }, { status: 400 });
         }
 
+        const activeBranch = getActiveBranch(request as any, user);
         const userIdsToProcess = userId === 'all'
             ? (await (async () => {
-                const { data } = await supabaseAdmin.from('users').select('id').eq('role', 'employee');
+                let uq = supabaseAdmin.from('users').select('id, branch').eq('role', 'employee');
+                if (activeBranch !== 'all') uq = uq.eq('branch', activeBranch);
+                const { data } = await uq;
                 return data?.map(u => u.id) || [];
             })())
             : userId ? [userId] : [];
+
+        if (userId && userId !== 'all') {
+            const { data: targetUser } = await supabaseAdmin.from('users').select('branch').eq('id', userId).single();
+            if (targetUser && !canAccessBranch(user, targetUser.branch)) {
+                return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+            }
+        }
 
         if (userIdsToProcess.length === 0) {
             return NextResponse.json({ error: 'No employees found to process or missing userId' }, { status: 400 });
@@ -208,6 +223,18 @@ export async function PATCH(request: Request) {
             return NextResponse.json({ error: 'Missing required parameters (id or status)' }, { status: 400 });
         }
 
+        const { data: existingPayroll } = await supabaseAdmin
+            .from('payrolls')
+            .select('user_id, users:user_id(branch)')
+            .eq('id', finalId)
+            .single();
+        if (!existingPayroll) {
+            return NextResponse.json({ error: 'Payroll not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, (existingPayroll as any).users?.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+        }
+
         const updates: any = { status };
         if (paymentDate) updates.payment_date = paymentDate;
         if (notes !== undefined) updates.notes = notes;
@@ -247,6 +274,18 @@ export async function DELETE(request: Request) {
 
         if (!id) {
             return NextResponse.json({ error: 'Payroll ID is required' }, { status: 400 });
+        }
+
+        const { data: existingPayroll } = await supabaseAdmin
+            .from('payrolls')
+            .select('user_id, users:user_id(branch)')
+            .eq('id', id)
+            .single();
+        if (!existingPayroll) {
+            return NextResponse.json({ error: 'Payroll not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, (existingPayroll as any).users?.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
         }
 
         const { error } = await supabaseAdmin

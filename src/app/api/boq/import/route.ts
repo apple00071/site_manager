@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyProjectBranchAccess } from '@/lib/branch-helper';
 import { NotificationService } from '@/lib/notificationService';
 
 // Check project access
@@ -39,8 +40,8 @@ const ImportItemSchema = z.object({
     item_name: z.string().min(1),
     description: z.string().optional().default(''),
     unit: z.string().default('Nos'),
-    quantity: z.number().default(0),
-    rate: z.number().default(0),
+    quantity: z.number().min(0).default(0),
+    rate: z.number().min(0).default(0),
     item_type: z.string().optional().default('material'),
     source: z.string().optional().default('bought_out'),
 });
@@ -87,10 +88,14 @@ export async function POST(request: NextRequest) {
 
         const { project_id, items } = parsed.data;
 
-        // Check project access
+        // Check project access & branch isolation
         const hasAccess = await checkProjectAccess(user.id, project_id, userRole);
         if (!hasAccess) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
+        }
+        const branchAccess = await verifyProjectBranchAccess(user, project_id);
+        if (!branchAccess.allowed) {
+            return NextResponse.json({ error: branchAccess.error }, { status: branchAccess.status });
         }
 
         // Verify RBAC permission boq.import

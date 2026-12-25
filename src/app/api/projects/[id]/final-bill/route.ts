@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { verifyPermission } from '@/lib/rbac';
+import { PERMISSION_NODES } from '@/lib/rbac-constants';
+import { canAccessBranch } from '@/lib/branch-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +22,14 @@ export async function GET(
       return NextResponse.json({ error: 'Project ID required' }, { status: 400 });
     }
 
+    const [finView, projBudget] = await Promise.all([
+      verifyPermission(user, PERMISSION_NODES.FINANCE_VIEW),
+      verifyPermission(user, PERMISSION_NODES.PROJECTS_VIEW_BUDGET, projectId),
+    ]);
+    if (!user.isAdmin && !finView.allowed && !projBudget.allowed) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     // 1. Fetch project details
     const { data: project, error: projErr } = await supabaseAdmin
       .from('projects')
@@ -28,6 +39,9 @@ export async function GET(
 
     if (projErr || !project) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+    if (!canAccessBranch(user, (project as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
     }
 
     // 2. Fetch payments received for this project
@@ -194,6 +208,28 @@ export async function POST(
       return NextResponse.json({ error: 'Project ID required' }, { status: 400 });
     }
 
+    const [finEdit, finCreate, finManage, projEdit] = await Promise.all([
+      verifyPermission(user, PERMISSION_NODES.FINANCE_EDIT),
+      verifyPermission(user, PERMISSION_NODES.FINANCE_CREATE),
+      verifyPermission(user, PERMISSION_NODES.FINANCE_MANAGE),
+      verifyPermission(user, PERMISSION_NODES.PROJECTS_EDIT, projectId),
+    ]);
+    if (!user.isAdmin && !finEdit.allowed && !finCreate.allowed && !finManage.allowed && !projEdit.allowed) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const { data: targetProj } = await supabaseAdmin
+      .from('projects')
+      .select('id, branch')
+      .eq('id', projectId)
+      .single();
+    if (!targetProj) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+    if (!canAccessBranch(user, (targetProj as any).branch)) {
+      return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
+    }
+
     const body = await request.json();
     const {
       items = [],
@@ -208,6 +244,20 @@ export async function POST(
     } = body;
 
     const numFinalAmount = Number(final_amount) || 0;
+    if (!Number.isFinite(numFinalAmount) || numFinalAmount <= 0) {
+      return NextResponse.json({ error: 'final_amount must be greater than 0' }, { status: 400 });
+    }
+
+    if (lead_id) {
+      const { data: leadRow } = await supabaseAdmin
+        .from('quotation_leads')
+        .select('id, branch')
+        .eq('id', lead_id)
+        .maybeSingle();
+      if (!leadRow || !canAccessBranch(user, (leadRow as any).branch)) {
+        return NextResponse.json({ error: 'Forbidden: Invalid lead_id for this branch' }, { status: 403 });
+      }
+    }
 
     // 1. If lead_id exists, save or update a quotation version
     let savedQuotationId: string | null = null;

@@ -51,7 +51,10 @@ export default function FinanceOverviewPage() {
   const { setTitle, setSubtitle } = useHeaderTitle();
   const { showToast } = useToast();
 
-  const canManage = Boolean(isAdmin || hasPermission('finance.manage'));
+  const canCreate = Boolean(isAdmin || hasPermission('finance.create') || hasPermission('finance.manage'));
+  const canEdit = Boolean(isAdmin || hasPermission('finance.edit') || hasPermission('finance.manage'));
+  const canDelete = Boolean(isAdmin || hasPermission('finance.delete') || hasPermission('finance.manage'));
+  const canAddExpense = Boolean(isAdmin || hasPermission('inventory.add') || canCreate);
 
   const [activeTab, setActiveTab] = useState<'ledger' | 'projects'>('ledger');
   const [loading, setLoading] = useState(true);
@@ -275,29 +278,33 @@ export default function FinanceOverviewPage() {
           <FiRefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
 
-        {canManage && (
+        {(canAddExpense || canCreate) && (
           <>
-            <button
-              onClick={() => {
-                setExpenseForProjectId(undefined);
-                setIsExpenseModalOpen(true);
-              }}
-              className="inline-flex items-center justify-center text-center gap-1.5 px-3.5 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-            >
-              <FiPlus className="w-4 h-4 text-purple-600" />
-              <span>Record Expense</span>
-            </button>
-            <button
-              onClick={() => {
-                setRecordForProjectId(undefined);
-                setEditingPayment(null);
-                setIsRecordModalOpen(true);
-              }}
-              className="inline-flex items-center justify-center text-center gap-2 px-4 py-2.5 bg-yellow-500 hover:bg-yellow-600 active:bg-yellow-700 text-gray-950 text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-            >
-              <FiPlus className="w-4 h-4" />
-              <span>Record Client Payment</span>
-            </button>
+            {canAddExpense && (
+              <button
+                onClick={() => {
+                  setExpenseForProjectId(undefined);
+                  setIsExpenseModalOpen(true);
+                }}
+                className="inline-flex items-center justify-center text-center gap-1.5 px-3.5 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+              >
+                <FiPlus className="w-4 h-4 text-purple-600" />
+                <span>Record Expense</span>
+              </button>
+            )}
+            {canCreate && (
+              <button
+                onClick={() => {
+                  setRecordForProjectId(undefined);
+                  setEditingPayment(null);
+                  setIsRecordModalOpen(true);
+                }}
+                className="inline-flex items-center justify-center text-center gap-2 px-4 py-2.5 bg-yellow-500 hover:bg-yellow-600 active:bg-yellow-700 text-gray-950 text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+              >
+                <FiPlus className="w-4 h-4" />
+                <span>Record Client Payment</span>
+              </button>
+            )}
           </>
         )}
       </div>
@@ -463,7 +470,7 @@ export default function FinanceOverviewPage() {
                     ? 'Try clearing your search filters.'
                     : 'Record your first incoming client milestone payment to track collections.'}
                 </p>
-                {canManage && !searchQuery && selectedMode === 'all' && (
+                {canCreate && !searchQuery && selectedMode === 'all' && (
                   <button
                     onClick={() => {
                       setRecordForProjectId(undefined);
@@ -554,25 +561,29 @@ export default function FinanceOverviewPage() {
                           )}
                         </div>
 
-                        {canManage && (
+                        {(canEdit || canDelete) && (
                           <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => {
-                                setEditingPayment(p);
-                                setIsRecordModalOpen(true);
-                              }}
-                              title="Edit Payment"
-                              className="inline-flex items-center justify-center text-center h-8 w-8 text-gray-500 hover:text-yellow-700 hover:bg-yellow-50 rounded-lg border border-gray-200 transition-colors cursor-pointer"
-                            >
-                              <FiEdit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDeletePayment(p.id)}
-                              title="Delete Payment"
-                              className="inline-flex items-center justify-center text-center h-8 w-8 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg border border-gray-200 transition-colors cursor-pointer"
-                            >
-                              <FiTrash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canEdit && (
+                              <button
+                                onClick={() => {
+                                  setEditingPayment(p);
+                                  setIsRecordModalOpen(true);
+                                }}
+                                title="Edit Payment"
+                                className="inline-flex items-center justify-center text-center h-8 w-8 text-gray-500 hover:text-yellow-700 hover:bg-yellow-50 rounded-lg border border-gray-200 transition-colors cursor-pointer"
+                              >
+                                <FiEdit2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                onClick={() => handleDeletePayment(p.id)}
+                                title="Delete Payment"
+                                className="inline-flex items-center justify-center text-center h-8 w-8 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg border border-gray-200 transition-colors cursor-pointer"
+                              >
+                                <FiTrash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -591,7 +602,7 @@ export default function FinanceOverviewPage() {
                         <th className="px-4 py-3.5 text-right">Amount (₹)</th>
                         <th className="px-4 py-3.5">Mode & Ref</th>
                         <th className="px-4 py-3.5 text-center">Receipt</th>
-                        {canManage && <th className="px-4 py-3.5 text-right">Actions</th>}
+                        {(canEdit || canDelete) && <th className="px-4 py-3.5 text-right">Actions</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
@@ -660,26 +671,30 @@ export default function FinanceOverviewPage() {
                               )}
                             </div>
                           </td>
-                          {canManage && (
+                          {(canEdit || canDelete) && (
                             <td className="px-4 py-3.5 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => {
-                                    setEditingPayment(p);
-                                    setIsRecordModalOpen(true);
-                                  }}
-                                  title="Edit Payment"
-                                  className="inline-flex items-center justify-center text-center h-7 w-7 text-gray-500 hover:text-yellow-600 hover:bg-yellow-50 rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <FiEdit2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => handleDeletePayment(p.id)}
-                                  title="Delete Payment"
-                                  className="inline-flex items-center justify-center text-center h-7 w-7 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <FiTrash2 className="w-3.5 h-3.5" />
-                                </button>
+                                {canEdit && (
+                                  <button
+                                    onClick={() => {
+                                      setEditingPayment(p);
+                                      setIsRecordModalOpen(true);
+                                    }}
+                                    title="Edit Payment"
+                                    className="inline-flex items-center justify-center text-center h-7 w-7 text-gray-500 hover:text-yellow-600 hover:bg-yellow-50 rounded-lg transition-colors cursor-pointer"
+                                  >
+                                    <FiEdit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => handleDeletePayment(p.id)}
+                                    title="Delete Payment"
+                                    className="inline-flex items-center justify-center text-center h-7 w-7 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                  >
+                                    <FiTrash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           )}
@@ -753,7 +768,7 @@ export default function FinanceOverviewPage() {
                         <div className="p-2.5 bg-gray-50 rounded-xl border border-gray-100">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] text-gray-500">Contract Budget</span>
-                            {canManage && (
+                            {canEdit && (
                               <button
                                 onClick={() => {
                                   setEditingBudgetProj({ id: p.id, title: p.title, currentBudget: p.budget });
@@ -795,7 +810,7 @@ export default function FinanceOverviewPage() {
 
                       {/* Card Action Buttons with centered text */}
                       <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
-                        {canManage && (
+                        {canCreate && (
                           <button
                             onClick={() => {
                               setRecordForProjectId(p.id);
@@ -863,7 +878,7 @@ export default function FinanceOverviewPage() {
                         <td className="px-2.5 py-3 text-right font-semibold text-gray-900 whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
                             <span>₹{p.budget ? p.budget.toLocaleString('en-IN') : '0'}</span>
-                            {canManage && (
+                            {canEdit && (
                               <button
                                 onClick={() => {
                                   setEditingBudgetProj({ id: p.id, title: p.title, currentBudget: p.budget });
@@ -904,7 +919,7 @@ export default function FinanceOverviewPage() {
                         </td>
                         <td className="px-3 py-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
-                            {canManage && (
+                            {canAddExpense && (
                               <button
                                 onClick={() => {
                                   setExpenseForProjectId(p.id);
@@ -917,7 +932,7 @@ export default function FinanceOverviewPage() {
                                 <span>Expense</span>
                               </button>
                             )}
-                            {canManage && (
+                            {canCreate && (
                               <button
                                 onClick={() => {
                                   setRecordForProjectId(p.id);

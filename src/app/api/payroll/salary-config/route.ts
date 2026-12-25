@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/supabase-server';
+import { canAccessBranch } from '@/lib/branch-helper';
 import { z } from 'zod';
 
 const salaryConfigSchema = z.object({
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        if (role !== 'admin') {
+        if (!user.isAdmin) {
             const { verifyPermission } = await import('@/lib/rbac');
             const perm = await verifyPermission(user.id, 'payroll.config');
             if (!perm.allowed) {
@@ -38,6 +39,13 @@ export async function POST(req: NextRequest) {
         }
 
         const { user_id, base_salary, hra, special_allowance } = parsed.data;
+        const { data: targetUser } = await supabaseAdmin.from('users').select('branch').eq('id', user_id).single();
+        if (!targetUser) {
+            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+        }
+        if (!canAccessBranch(user, targetUser.branch)) {
+            return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+        }
         console.log('Upserting Salary Config:', { user_id, base_salary, hra, special_allowance });
 
         // Upsert the profile (update if exists, insert if new)
