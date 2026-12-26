@@ -129,6 +129,7 @@ export function StageNavigator({ currentStage, onStageSelect, completedStages = 
                 </div>
 
                 {/* Right Action Area */}
+                {actions.length > 0 && (
                 <div className="hidden lg:flex items-center gap-4 pl-4 border-l border-gray-200 ml-4">
                     {/* Primary Actions Dropdown - Brand Color */}
                     <div className="relative" ref={actionsRef}>
@@ -150,27 +151,24 @@ export function StageNavigator({ currentStage, onStageSelect, completedStages = 
                         {/* Dropdown Menu */}
                         {showActions && (
                             <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-50 animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
-                                {actions.length === 0 ? (
-                                    <div className="px-4 py-3 text-xs text-gray-400 text-center">No actions available</div>
-                                ) : (
-                                    actions.map((action, idx) => (
-                                        <button
-                                            key={idx}
-                                            onClick={() => {
-                                                action.onClick();
-                                                setShowActions(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50/80 hover:text-gray-900 flex items-center gap-3 transition-colors border-b border-gray-50 last:border-0"
-                                        >
-                                            {action.icon && <span className="text-gray-400">{action.icon}</span>}
-                                            <span className="font-medium">{action.label}</span>
-                                        </button>
-                                    ))
-                                )}
+                                {actions.map((action, idx) => (
+                                    <button
+                                        key={idx}
+                                        onClick={() => {
+                                            action.onClick();
+                                            setShowActions(false);
+                                        }}
+                                        className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50/80 hover:text-gray-900 flex items-center gap-3 transition-colors border-b border-gray-50 last:border-0"
+                                    >
+                                        {action.icon && <span className="text-gray-400">{action.icon}</span>}
+                                        <span className="font-medium">{action.label}</span>
+                                    </button>
+                                ))}
                             </div>
                         )}
                     </div>
                 </div>
+                )}
             </div>
 
             {/* MOBILE SCROLL (md-) */}

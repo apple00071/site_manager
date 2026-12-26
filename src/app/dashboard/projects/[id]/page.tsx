@@ -44,6 +44,12 @@ async function ProjectDataFetcher({ id }: { id: string }) {
         full_name,
         phone_number
       ),
+      creator:created_by(
+        id,
+        email,
+        full_name,
+        username
+      ),
       project_members(
         user_id,
         users:user_id(
@@ -66,7 +72,39 @@ async function ProjectDataFetcher({ id }: { id: string }) {
   // 3. Simple permission check (can be expanded)
   // For now, we trust the server fetching logic but we could verify roles/members here
   
-  const projectWithCode = await attachProjectCodes(projectData);
+  if ((projectData as any).created_by && !(projectData as any).creator) {
+    const { data: creatorRow } = await supabaseAdmin
+      .from('users')
+      .select('id, full_name, username, email')
+      .eq('id', (projectData as any).created_by)
+      .maybeSingle();
+    if (creatorRow) (projectData as any).creator = creatorRow;
+  }
+
+  let phaseHistoryWithActors: any[] = [];
+  try {
+    const { data: phaseHistory } = await supabaseAdmin
+      .from('audit_logs')
+      .select('id, action, actor_user_id, details, created_at')
+      .eq('target_type', 'project')
+      .eq('target_id', id)
+      .eq('action', 'phase_change')
+      .order('created_at', { ascending: false });
+    const actorIds = Array.from(new Set((phaseHistory || []).map((e: any) => e.actor_user_id).filter(Boolean)));
+    const { data: actorRows } = actorIds.length > 0
+      ? await supabaseAdmin.from('users').select('id, full_name, username, email').in('id', actorIds)
+      : { data: [] };
+    const actorMap = new Map((actorRows || []).map((u: any) => [u.id, u]));
+    phaseHistoryWithActors = (phaseHistory || []).map((e: any) => ({
+      ...e,
+      actor: e.actor_user_id ? (actorMap.get(e.actor_user_id) || null) : null,
+    }));
+  } catch (_) {}
+
+  const projectWithCode = await attachProjectCodes({
+    ...projectData,
+    phase_history: phaseHistoryWithActors,
+  });
   return <ProjectDetailsClient initialProject={projectWithCode as unknown as Project} />;
 }
 
