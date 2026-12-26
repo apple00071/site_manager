@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { supabase } from '@/lib/supabase';
+import newLogo from '../../../public/New-logo.png';
+import { LOGO_BASE64 } from '@/lib/reports/logoBase64';
 
 const LoginSchema = z.object({
   identifier: z.string().min(3, 'Enter username or email'),
@@ -17,6 +19,14 @@ type LoginFormValues = z.infer<typeof LoginSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const logoRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const img = logoRef.current;
+    if (img && img.complete && img.naturalWidth === 0) {
+      img.src = LOGO_BASE64;
+    }
+  }, []);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -77,12 +87,16 @@ export default function LoginPage() {
       <div className="w-full max-w-sm sm:max-w-md bg-white shadow-xl rounded-2xl sm:rounded-3xl p-6 sm:p-8 border border-gray-100 animate-scale-in">
         <div className="text-center mb-6 sm:mb-8">
           <img
-            src="/New-logo.png"
+            ref={logoRef}
+            src={newLogo.src}
             alt="Apple Interior Manager"
-            className="h-16 sm:h-20 mx-auto mb-3 sm:mb-4"
+            className="h-16 sm:h-20 mx-auto mb-3 sm:mb-4 object-contain"
             onError={(e) => {
-              // Fallback if logo fails to load
-              e.currentTarget.style.display = 'none';
+              if (e.currentTarget.src !== LOGO_BASE64) {
+                e.currentTarget.src = LOGO_BASE64;
+              } else {
+                e.currentTarget.style.display = 'none';
+              }
             }}
           />
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 leading-tight">Apple Interior Manager</h1>

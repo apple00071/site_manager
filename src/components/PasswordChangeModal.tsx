@@ -115,22 +115,24 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
             className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
             data-modal="true"
         >
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95">
+            <div className="bg-white rounded-2xl shadow-2xl border border-gray-200/80 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95">
                 {/* Header */}
-                <div className="bg-gradient-to-r from-amber-500 to-yellow-500 px-6 py-5">
-                    <div className="flex items-center gap-3">
-                        <div className="bg-white/20 p-2.5 rounded-xl">
-                            <FiAlertTriangle className="w-6 h-6 text-white" />
+                <div className="px-6 pt-6 pb-4 border-b border-gray-100">
+                    <div className="flex items-start gap-3.5">
+                        <div className="w-10 h-10 rounded-xl bg-yellow-50 border border-yellow-200 flex items-center justify-center shrink-0">
+                            <FiLock className="w-5 h-5 text-yellow-600" />
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-white">Password Change Required</h2>
-                            <p className="text-amber-100 text-sm">For your security, please set a new password</p>
+                            <h2 className="text-lg font-bold text-gray-900 leading-snug">Update Your Password</h2>
+                            <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                                As part of regular account security, please set a new password to continue.
+                            </p>
                         </div>
                     </div>
                 </div>
 
                 {/* Body */}
-                <form onSubmit={handleSubmit} className="p-6 space-y-5">
+                <form onSubmit={handleSubmit} className="p-6 space-y-4">
                     <input
                         type="text"
                         name="username"
@@ -141,11 +143,6 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
                         aria-hidden="true"
                         tabIndex={-1}
                     />
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                        <p className="text-sm text-amber-800">
-                            As part of regular account security, please update your password to continue using the application.
-                        </p>
-                    </div>
 
                     {error && (
                         <div className="bg-red-50 border border-red-200 rounded-xl p-3">
@@ -233,7 +230,7 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
                     <button
                         type="submit"
                         disabled={loading || !newPassword || !confirmPassword || newPassword !== confirmPassword}
-                        className="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-500 text-white font-semibold rounded-xl hover:from-amber-600 hover:to-yellow-600 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-amber-200"
+                        className="w-full py-2.5 bg-gray-900 hover:bg-gray-800 text-white text-sm font-semibold rounded-xl transition-all duration-200 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed shadow-sm cursor-pointer"
                     >
                         {loading ? (
                             <span className="flex items-center justify-center gap-2">
@@ -245,8 +242,8 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
                         )}
                     </button>
 
-                    <p className="text-xs text-center text-gray-400">
-                        You cannot skip this step. A strong password keeps your account safe.
+                    <p className="text-[11px] text-center text-gray-400">
+                        Minimum 8 characters required to continue.
                     </p>
                 </form>
             </div>
