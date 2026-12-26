@@ -111,18 +111,21 @@ function setCachedPermissions(userId: string, data: any) {
  * Provides utility functions to check if user has specific permissions.
  */
 export function useUserPermissions(): UseUserPermissionsReturn {
-    const { user } = useAuth();
+    const { user, isAdmin: authIsAdmin, isLoading: authLoading } = useAuth();
     const userId = user?.id;
+    const sessionPerms = (user as any)?.permissions as Record<string, boolean> | undefined;
+    const sessionRoleName = (user as any)?.roleName as string | undefined;
+    const sessionDesignation = (user as any)?.designation as string | undefined;
 
-    // Initialize state from cache if available for immediate UI response
+    // Initialize state from cache or session payload for immediate UI response
     const initialCache = getCachedPermissions(userId);
 
     const [state, setState] = useState<UserPermissions>({
-        permissions: initialCache?.permissions || {},
-        isAdmin: initialCache?.isAdmin || false,
-        roleName: initialCache?.roleName || '',
-        designation: initialCache?.designation || '',
-        isLoading: !initialCache && !!user,
+        permissions: initialCache?.permissions || sessionPerms || (authIsAdmin ? { '*': true } : {}),
+        isAdmin: initialCache?.isAdmin || authIsAdmin || false,
+        roleName: initialCache?.roleName || sessionRoleName || '',
+        designation: initialCache?.designation || sessionDesignation || '',
+        isLoading: authLoading || (!initialCache && !sessionPerms && !!user && !authIsAdmin),
         error: null,
     });
 
@@ -133,23 +136,35 @@ export function useUserPermissions(): UseUserPermissionsReturn {
                 isAdmin: false,
                 roleName: '',
                 designation: '',
-                isLoading: false,
+                isLoading: authLoading,
                 error: null,
             });
             return;
         }
 
-        // Stale-while-revalidate: if cache exists and not forced, hydrate state immediately without returning early
+        // Hydrate immediately from sessionStorage cache or /api/auth/session payload
         const cached = getCachedPermissions(userId);
-        if (cached && !forceRefresh) {
+        if (!forceRefresh && (cached || sessionPerms)) {
+            const source = cached || {
+                permissions: sessionPerms || {},
+                isAdmin: authIsAdmin || false,
+                roleName: sessionRoleName || '',
+                designation: sessionDesignation || '',
+            };
             setState(prev => ({
                 ...prev,
-                permissions: cached.permissions || {},
-                isAdmin: cached.isAdmin || false,
-                roleName: cached.roleName || '',
-                designation: cached.designation || '',
+                permissions: source.permissions || {},
+                isAdmin: source.isAdmin || authIsAdmin || false,
+                roleName: source.roleName || '',
+                designation: source.designation || '',
                 isLoading: false,
             }));
+            if (sessionPerms && !cached) {
+                setCachedPermissions(userId, source);
+            }
+            if (!forceRefresh && sessionPerms) {
+                return;
+            }
         }
 
         // Handle concurrent requests (batching)
@@ -204,13 +219,15 @@ export function useUserPermissions(): UseUserPermissionsReturn {
             console.error('Error fetching user permissions:', error);
             setState(prev => ({
                 ...prev,
+                isAdmin: prev.isAdmin || authIsAdmin || false,
+                permissions: authIsAdmin ? { '*': true } : prev.permissions,
                 isLoading: false,
                 error: error.message || 'Failed to fetch permissions',
             }));
         } finally {
             pendingPermissionsRequest = null;
         }
-    }, [userId]);
+    }, [userId, authIsAdmin, authLoading, sessionPerms, sessionRoleName, sessionDesignation]);
 
     useEffect(() => {
         fetchPermissions();
@@ -231,12 +248,12 @@ export function useUserPermissions(): UseUserPermissionsReturn {
      * Checks both direct code and singular/plural aliases, as well as wildcards.
      */
     const hasPermission = useCallback((code: string): boolean => {
-        if (state.isAdmin || state.permissions['*']) return true;
+        if (state.isAdmin || authIsAdmin || state.permissions['*'] || sessionPerms?.['*']) return true;
         if (!code) return false;
 
         const variants = getCodeVariants(code);
         for (const variant of variants) {
-            if (state.permissions[variant]) return true;
+            if (state.permissions[variant] || sessionPerms?.[variant]) return true;
 
             const parts = variant.split('.');
             if (parts.length > 1) {

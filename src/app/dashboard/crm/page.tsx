@@ -123,7 +123,7 @@ const getQuotationButtonLabel = (l?: Lead | null) => {
 
 export default function CRMPage() {
   const { setTitle, setSubtitle } = useHeaderTitle();
-  const { hasPermission, isAdmin: permIsAdmin } = useUserPermissions();
+  const { hasPermission, isAdmin: permIsAdmin, isLoading: permLoading } = useUserPermissions();
   const { user, isAdmin: authIsAdmin } = useAuth();
   const { currentBranch, userBranch } = useBranch();
   const isAdmin = Boolean(authIsAdmin || permIsAdmin || user?.role?.toLowerCase() === 'admin');
@@ -1781,6 +1781,15 @@ export default function CRMPage() {
         return 'bg-gray-50 text-gray-600 border-gray-100';
     }
   };
+
+  if (permLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-8 bg-white min-h-[50vh] rounded-2xl shadow-sm border border-gray-100">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-yellow-500 mb-3" />
+        <p className="text-gray-500 text-sm">Loading permissions...</p>
+      </div>
+    );
+  }
 
   if (!hasPermission('crm.view')) {
     return (

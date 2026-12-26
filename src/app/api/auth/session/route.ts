@@ -21,7 +21,7 @@ export async function GET() {
     if (supabaseAdmin) {
       const { data } = await supabaseAdmin
         .from('users')
-        .select('branch, role, designation, full_name, is_active')
+        .select('branch, role, role_id, designation, full_name, is_active, roles:role_id(name)')
         .eq('id', user.id)
         .maybeSingle();
       dbUser = data;
@@ -31,10 +31,32 @@ export async function GET() {
       return createNoCacheResponse({ authenticated: false, deactivated: true }, { status: 200 });
     }
 
+    const roleName = (dbUser?.roles as any)?.name || dbUser?.role || user.user_metadata?.role || 'employee';
+    const isAdmin =
+      dbUser?.role?.toLowerCase() === 'admin' ||
+      (dbUser?.roles as any)?.name?.toLowerCase() === 'admin' ||
+      user.user_metadata?.role?.toLowerCase() === 'admin';
+
+    let permissionsMap: Record<string, boolean> = isAdmin ? { '*': true } : {};
+    if (!isAdmin && dbUser?.role_id && supabaseAdmin) {
+      const { data: rolePermissions } = await supabaseAdmin
+        .from('role_permissions')
+        .select('permissions(code)')
+        .eq('role_id', dbUser.role_id);
+      rolePermissions?.forEach((rp: any) => {
+        if (rp.permissions?.code) {
+          permissionsMap[rp.permissions.code] = true;
+        }
+      });
+    }
+
     const enrichedUser = {
       ...user,
       branch: dbUser?.branch || user.user_metadata?.branch || undefined,
-      role: dbUser?.role || user.user_metadata?.role || 'employee',
+      role: isAdmin ? 'admin' : (dbUser?.role || user.user_metadata?.role || 'employee'),
+      roleName,
+      isAdmin,
+      permissions: permissionsMap,
       designation: dbUser?.designation || user.user_metadata?.designation || '',
       full_name: dbUser?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
     };
