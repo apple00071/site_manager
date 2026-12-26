@@ -148,7 +148,18 @@ export async function GET(
             return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
         }
 
-        const projectWithCode = await attachProjectCodes(project);
+        const { data: phaseHistory } = await supabaseAdmin
+            .from('audit_logs')
+            .select('id, action, actor_user_id, details, created_at, actor:actor_user_id(id, full_name, username, email)')
+            .eq('target_type', 'project')
+            .eq('target_id', id)
+            .eq('action', 'phase_change')
+            .order('created_at', { ascending: false });
+
+        const projectWithCode = await attachProjectCodes({
+            ...project,
+            phase_history: phaseHistory || [],
+        });
         return NextResponse.json({ project: projectWithCode }, { status: 200 });
     } catch (err: any) {
         const handled = handleApiError(err);
@@ -220,7 +231,7 @@ export async function PATCH(
         // Query existing project to detect changes and verify branch access
         const { data: existingProject } = await supabaseAdmin
             .from('projects')
-            .select('assigned_employee_id, site_supervisor_id, status, workflow_stage, deadline, estimated_completion_date, title, project_notes, branch')
+            .select('assigned_employee_id, site_supervisor_id, status, workflow_stage, deadline, estimated_completion_date, actual_completion_date, title, project_notes, branch')
             .eq('id', projectId)
             .single();
 
@@ -229,6 +240,13 @@ export async function PATCH(
         }
         if (!canAccessBranch(user, (existingProject as any).branch)) {
             return NextResponse.json({ error: 'Forbidden: Project belongs to another branch' }, { status: 403 });
+        }
+
+        // Default actual_completion_date when transitioning to completed if not explicitly provided
+        if ((updatePayload.status === 'completed' || updatePayload.workflow_stage === 'completed') &&
+            !updatePayload.actual_completion_date &&
+            !(existingProject as any).actual_completion_date) {
+            updatePayload.actual_completion_date = new Date().toISOString();
         }
 
         let newDesignerAssigned = false;
@@ -402,6 +420,24 @@ export async function PATCH(
             }
 
             if (changes.length > 0) {
+                if ((updatePayload.status && updatePayload.status !== existingProject?.status) ||
+                    (updatePayload.workflow_stage && updatePayload.workflow_stage !== existingProject?.workflow_stage)) {
+                    try {
+                        await supabaseAdmin.from('audit_logs').insert({
+                            action: 'phase_change',
+                            target_type: 'project',
+                            target_id: projectId,
+                            actor_user_id: user.id,
+                            details: {
+                                from_status: existingProject?.status || null,
+                                to_status: updatePayload.status || existingProject?.status || null,
+                                from_stage: existingProject?.workflow_stage || null,
+                                to_stage: updatePayload.workflow_stage || existingProject?.workflow_stage || null,
+                                ...(updatePayload.actual_completion_date ? { actual_completion_date: updatePayload.actual_completion_date } : {}),
+                            },
+                        });
+                    } catch (_) {}
+                }
                 const { data: updaterProfile } = await supabaseAdmin
                     .from('users')
                     .select('full_name, username, email, role, designation, roles:role_id(name)')

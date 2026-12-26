@@ -59,6 +59,7 @@ interface ProjectStatusItem {
   start_date: string | null;
   deadline?: string | null;
   estimated_completion_date: string | null;
+  actual_completion_date?: string | null;
   status: string;
   workflow_stage: string | null;
   unified_status: string | null;
@@ -1025,6 +1026,8 @@ export default function DailyStatusPage() {
   const [modalTaskId, setModalTaskId] = useState<string | null>(null);
   const [expandedHistories, setExpandedHistories] = useState<Record<string, boolean>>({});
   const [showReopenModal, setShowReopenModal] = useState(false);
+  const [completingPhaseProject, setCompletingPhaseProject] = useState<{ id: string; title: string } | null>(null);
+  const [phaseCompletionDate, setPhaseCompletionDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const { showToast } = useToast();
 
 
@@ -1143,6 +1146,7 @@ export default function DailyStatusPage() {
           project_notes: fields.project_notes,
           deadline: fields.deadline,
           estimated_completion_date: fields.estimated_completion_date,
+          actual_completion_date: fields.actual_completion_date,
         }),
       });
 
@@ -2634,7 +2638,17 @@ export default function DailyStatusPage() {
                             >
                               <select
                                 value={formatPhaseDisplay(p.workflow_stage, p.status)}
-                                onChange={(e) => handleUpdate(p.id, { workflow_stage: e.target.value })}
+                                onChange={(e) => {
+                                  const nextPhase = e.target.value;
+                                  if (nextPhase === 'Completed' && formatPhaseDisplay(p.workflow_stage, p.status) !== 'Completed') {
+                                    setPhaseCompletionDate(
+                                      p.actual_completion_date ? p.actual_completion_date.split('T')[0] : new Date().toISOString().split('T')[0]
+                                    );
+                                    setCompletingPhaseProject({ id: p.id, title: p.title });
+                                    return;
+                                  }
+                                  handleUpdate(p.id, { workflow_stage: nextPhase });
+                                }}
                                 className="w-full px-2 py-1 bg-white border border-gray-200 hover:border-gray-300 rounded text-xs text-gray-800 focus:outline-none focus:ring-1 focus:ring-yellow-500 font-medium cursor-pointer"
                               >
                                 {PREPOPULATED_PHASES.map(ph => (
@@ -2976,6 +2990,59 @@ export default function DailyStatusPage() {
         onReopen={handleReopenDesign}
         todayStr={todayStr}
       />
+
+      {/* Ask Actual Completion Date when moving to Completed */}
+      {completingPhaseProject && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setCompletingPhaseProject(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-xl border border-gray-200 max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Mark Project as Completed</h3>
+              <p className="text-xs text-gray-500 mt-1 truncate">{completingPhaseProject.title}</p>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                Actual Completion Date *
+              </label>
+              <input
+                type="date"
+                value={phaseCompletionDate}
+                onChange={(e) => setPhaseCompletionDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCompletingPhaseProject(null)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!phaseCompletionDate}
+                onClick={async () => {
+                  const target = completingPhaseProject;
+                  setCompletingPhaseProject(null);
+                  await handleUpdate(target.id, {
+                    workflow_stage: 'Completed',
+                    actual_completion_date: phaseCompletionDate,
+                  });
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl transition-colors"
+              >
+                Confirm Completion
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -145,6 +145,14 @@ export const VisitTab: React.FC<VisitTabProps> = ({
                     <dt className="text-sm font-medium text-gray-500 mb-1">Expected Completion</dt>
                     <dd className="text-sm text-gray-900">{formatDateIST(project.estimated_completion_date)}</dd>
                   </div>
+                  {project.status === 'completed' && (
+                    <div>
+                      <dt className="text-sm font-medium text-gray-500 mb-1">Actual Completion</dt>
+                      <dd className="text-sm text-emerald-700 font-semibold">
+                        {project.actual_completion_date ? formatDateIST(project.actual_completion_date) : '—'}
+                      </dd>
+                    </div>
+                  )}
                   {project.project_budget && (
                     <div>
                       <dt className="text-sm font-medium text-gray-500 mb-1">Project Budget</dt>
@@ -397,8 +405,88 @@ export const VisitTab: React.FC<VisitTabProps> = ({
             </div>
           )}
         </div>
-        <div className="w-full lg:w-80 flex-shrink-0">
+        <div className="w-full lg:w-80 flex-shrink-0 space-y-4">
           <ProjectUsersPanel projectId={project.id} branch={project.branch} assignedEmployee={project.assigned_employee} siteSupervisorId={project.site_supervisor_id} createdBy={project.created_by} onProjectUpdated={onProjectUpdated} />
+
+          {isAdmin && (
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 space-y-3">
+              <h3 className="text-sm font-semibold text-gray-900 border-b border-gray-100 pb-2">
+                Project Activity (Admin)
+              </h3>
+              <div className="text-xs">
+                <span className="text-gray-500 block">Created By</span>
+                <span className="font-semibold text-gray-900">
+                  {project.creator?.full_name || project.creator?.username || project.creator?.email || 'System'}
+                </span>
+                {project.created_at && (
+                  <span className="text-gray-400 ml-1">· {formatDateIST(project.created_at)}</span>
+                )}
+              </div>
+
+              {project.status === 'completed' && (() => {
+                const completedEntry = Array.isArray(project.phase_history)
+                  ? project.phase_history.find((e) => e.details?.to_status === 'completed' || e.details?.to_stage === 'completed')
+                  : null;
+                const markedBy = completedEntry?.actor?.full_name || completedEntry?.actor?.username || completedEntry?.actor?.email;
+                const compDate = project.actual_completion_date || completedEntry?.details?.actual_completion_date;
+                return (
+                  <div className="text-xs pt-2 border-t border-gray-100">
+                    <span className="text-gray-500 block">Actual Completion</span>
+                    <span className="font-semibold text-emerald-700">
+                      {compDate ? formatDateIST(compDate) : '—'}
+                    </span>
+                    {markedBy && (
+                      <span className="text-gray-500 block mt-0.5">
+                        Marked by <span className="font-medium text-yellow-700">{markedBy}</span>
+                        {completedEntry?.created_at && (
+                          <span className="text-gray-400"> · {formatDateIST(completedEntry.created_at)}</span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="pt-2 border-t border-gray-100 space-y-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 block">
+                  Phase Changes
+                </span>
+                {Array.isArray(project.phase_history) && project.phase_history.length > 0 ? (
+                  <div className="space-y-2">
+                    {project.phase_history.map((entry) => {
+                      const actorName = entry.actor?.full_name || entry.actor?.username || entry.actor?.email || 'User';
+                      const formatStage = (s?: string | null) => {
+                        if (!s) return 'Unknown';
+                        if (s === 'pending' || s === 'requirements_upload') return 'Design Phase';
+                        if (s === 'in_progress') return 'Execution Phase';
+                        if (s === 'handover') return 'Handover Phase';
+                        if (s === 'completed') return 'Completed';
+                        return s.replace(/_/g, ' ');
+                      };
+                      const toLabel = formatStage(entry.details?.to_status || entry.details?.to_stage);
+                      const fromLabel = entry.details?.from_status || entry.details?.from_stage
+                        ? formatStage(entry.details?.from_status || entry.details?.from_stage)
+                        : null;
+                      return (
+                        <div key={entry.id} className="text-xs bg-gray-50 border border-gray-100 rounded-lg p-2.5 space-y-0.5">
+                          <div className="text-gray-700 leading-relaxed">
+                            Moved {fromLabel ? <>from <span className="font-semibold">{fromLabel}</span> </> : null}
+                            to <span className="font-semibold text-gray-900">{toLabel}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-gray-500">
+                            <span className="font-medium text-yellow-700">by {actorName}</span>
+                            <span>{formatDateIST(entry.created_at)}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400 italic">No phase changes recorded yet.</p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

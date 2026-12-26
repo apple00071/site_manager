@@ -88,6 +88,30 @@ export type Project = {
   }> | null;
   created_by: string;
   created_at?: string;
+  creator?: {
+    id: string;
+    full_name?: string;
+    username?: string;
+    email?: string;
+  } | null;
+  phase_history?: Array<{
+    id: string;
+    created_at: string;
+    actor_user_id?: string;
+    actor?: {
+      id: string;
+      full_name?: string;
+      username?: string;
+      email?: string;
+    } | null;
+    details?: {
+      from_status?: string | null;
+      to_status?: string | null;
+      from_stage?: string | null;
+      to_stage?: string | null;
+      actual_completion_date?: string | null;
+    } | null;
+  }> | null;
   project_code?: string | null;
   ref_no?: string | null;
   branch?: string | null;

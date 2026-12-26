@@ -123,6 +123,7 @@ export async function GET(request: NextRequest) {
         unified_status,
         start_date,
         estimated_completion_date,
+        actual_completion_date,
         customer_name,
         phone_number,
         alt_phone_number,
@@ -285,6 +286,18 @@ export async function GET(request: NextRequest) {
     if (projectId && responseData && !Array.isArray(responseData)) {
       if (!canAccessBranch(user, (responseData as any).branch || (responseData as any).creator?.branch)) {
         return NextResponse.json({ error: 'Forbidden: Branch access denied' }, { status: 403 });
+      }
+      try {
+        const { data: phaseHistory } = await supabaseAdmin
+          .from('audit_logs')
+          .select('id, action, actor_user_id, details, created_at, actor:actor_user_id(id, full_name, username, email)')
+          .eq('target_type', 'project')
+          .eq('target_id', projectId)
+          .eq('action', 'phase_change')
+          .order('created_at', { ascending: false });
+        (responseData as any).phase_history = phaseHistory || [];
+      } catch (_) {
+        (responseData as any).phase_history = [];
       }
     }
     if (activeBranch !== 'all' && !projectId && Array.isArray(responseData)) {

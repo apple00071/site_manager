@@ -17,6 +17,7 @@ const updateStatusSchema = z.object({
   project_notes: z.string().nullable().optional(),
   deadline: z.string().nullable().optional(),
   estimated_completion_date: z.string().nullable().optional(),
+  actual_completion_date: z.string().nullable().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -164,7 +165,7 @@ export async function PATCH(request: NextRequest) {
     if (updateFields.status !== undefined) {
       payload.status = updateFields.status;
       if (updateFields.status === 'completed') {
-        payload.actual_completion_date = new Date().toISOString();
+        payload.actual_completion_date = updateFields.actual_completion_date || new Date().toISOString();
       }
     }
 
@@ -185,7 +186,7 @@ export async function PATCH(request: NextRequest) {
       } else if (stageLower === 'completed' || stageLower.includes('complet')) {
         payload.workflow_stage = 'completed';
         payload.status = 'completed';
-        payload.actual_completion_date = new Date().toISOString();
+        payload.actual_completion_date = updateFields.actual_completion_date || new Date().toISOString();
       } else {
         payload.workflow_stage = 'requirements_upload';
         payload.status = 'pending';
@@ -224,6 +225,12 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    const { data: prevProject } = await supabaseAdmin
+      .from('projects')
+      .select('status, workflow_stage')
+      .eq('id', projectId)
+      .single();
+
     const { data, error } = await supabaseAdmin
       .from('projects')
       .update(payload)
@@ -258,6 +265,25 @@ export async function PATCH(request: NextRequest) {
     if (error) {
       console.error('Error updating project status:', error);
       return NextResponse.json({ error: 'Failed to update project status' }, { status: 500 });
+    }
+
+    if (prevProject && ((payload.status && payload.status !== prevProject.status) ||
+        (payload.workflow_stage && payload.workflow_stage !== prevProject.workflow_stage))) {
+      try {
+        await supabaseAdmin.from('audit_logs').insert({
+          action: 'phase_change',
+          target_type: 'project',
+          target_id: projectId,
+          actor_user_id: user.id,
+          details: {
+            from_status: prevProject.status || null,
+            to_status: payload.status || prevProject.status || null,
+            from_stage: prevProject.workflow_stage || null,
+            to_stage: payload.workflow_stage || prevProject.workflow_stage || null,
+            ...(payload.actual_completion_date ? { actual_completion_date: payload.actual_completion_date } : {}),
+          },
+        });
+      } catch (_) {}
     }
 
     const project = {

@@ -5,7 +5,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { FiPlus, FiEdit2, FiTrash2, FiEye, FiMoreVertical, FiSearch, FiX, FiSend, FiBriefcase, FiFilter, FiCheck, FiGrid, FiList, FiPhone, FiUser, FiArrowRight } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiEye, FiMoreVertical, FiSearch, FiX, FiSend, FiBriefcase, FiFilter, FiCheck, FiCheckCircle, FiGrid, FiList, FiPhone, FiUser, FiArrowRight } from 'react-icons/fi';
 import { formatDateIST } from '@/lib/dateUtils';
 import { useHeaderTitle } from '@/contexts/HeaderTitleContext';
 import { useUserPermissions } from '@/hooks/useUserPermissions';
@@ -78,6 +78,9 @@ export default function ProjectsPage() {
   const [selectedSiteEngineer, setSelectedSiteEngineer] = useState<string>('');
   const [activeFilterDropdown, setActiveFilterDropdown] = useState<'designer' | 'site_engineer' | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [completingProject, setCompletingProject] = useState<{ id: string; title: string } | null>(null);
+  const [actualCompletionDate, setActualCompletionDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [isCompleting, setIsCompleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortConfig, setSortConfig] = useState<{
     key: 'start_date' | 'estimated_completion_date' | 'project_code' | null;
@@ -252,6 +255,42 @@ export default function ProjectsPage() {
         console.error('Error deleting project:', error);
         alert('An unexpected error occurred while deleting the project.');
       }
+    }
+  };
+
+  const handleCompleteProject = async () => {
+    if (!completingProject || !actualCompletionDate) return;
+    setIsCompleting(true);
+    try {
+      const res = await fetch(`/api/projects/${completingProject.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'completed',
+          workflow_stage: 'completed',
+          actual_completion_date: actualCompletionDate,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Failed to mark project as completed');
+        return;
+      }
+      const updated = projects.map(p =>
+        p.id === completingProject.id
+          ? { ...p, status: 'completed', workflow_stage: 'completed', actual_completion_date: actualCompletionDate }
+          : p
+      );
+      setProjects(updated);
+      try {
+        sessionStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(updated));
+      } catch {}
+      setCompletingProject(null);
+    } catch (err) {
+      console.error('Error completing project:', err);
+      alert('Failed to mark project as completed');
+    } finally {
+      setIsCompleting(false);
     }
   };
 
@@ -670,11 +709,17 @@ export default function ProjectsPage() {
                           <span className="ml-1 text-gray-900 font-medium">{project.area_sqft} sq ft</span>
                         </div>
                       )}
-                      {project.estimated_completion_date && (
+                      {(project.status === 'completed' ? (project.actual_completion_date || project.estimated_completion_date) : project.estimated_completion_date) && (
                         <div>
-                          <span className="text-gray-500">Est. Completion:</span>
+                          <span className="text-gray-500">
+                            {project.status === 'completed' ? 'Actual Completion:' : 'Est. Completion:'}
+                          </span>
                           <span className="ml-1 text-gray-900 font-medium">
-                            {formatDateIST(project.estimated_completion_date)}
+                            {formatDateIST(
+                              project.status === 'completed'
+                                ? (project.actual_completion_date || project.estimated_completion_date)
+                                : project.estimated_completion_date
+                            )}
                           </span>
                         </div>
                       )}
@@ -811,6 +856,21 @@ export default function ProjectsPage() {
                             <span>Share Live Link</span>
                           </Link>
                         )}
+                        {canEditProject && project.status === 'in_progress' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveDropdown(null);
+                              setActualCompletionDate(new Date().toISOString().split('T')[0]);
+                              setCompletingProject({ id: project.id, title: project.title });
+                            }}
+                            className="flex items-center gap-2 w-full px-3.5 py-2 text-emerald-700 hover:bg-emerald-50 transition-colors text-left cursor-pointer font-medium"
+                          >
+                            <FiCheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Mark as Completed</span>
+                          </button>
+                        )}
                         {canEditProject && (
                           <Link
                             href={`/dashboard/projects/${project.id}/edit`}
@@ -893,9 +953,15 @@ export default function ProjectsPage() {
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-gray-50/80 border border-gray-100 flex flex-col justify-center">
-                    <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Est. Completion</span>
+                    <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">
+                      {project.status === 'completed' ? 'Actual Completion' : 'Est. Completion'}
+                    </span>
                     <span className="font-semibold text-gray-800 truncate mt-0.5">
-                      {project.estimated_completion_date ? formatDateIST(project.estimated_completion_date) : '—'}
+                      {project.status === 'completed'
+                        ? (project.actual_completion_date
+                            ? formatDateIST(project.actual_completion_date)
+                            : (project.estimated_completion_date ? formatDateIST(project.estimated_completion_date) : '—'))
+                        : (project.estimated_completion_date ? formatDateIST(project.estimated_completion_date) : '—')}
                     </span>
                   </div>
                 </div>
@@ -1115,7 +1181,7 @@ export default function ProjectsPage() {
                   onClick={() => handleSort('estimated_completion_date')}
                 >
                   <div className="flex items-center gap-1">
-                    Est. Completion
+                    {activeTab === 'completed' ? 'Actual Completion' : 'Est. Completion'}
                     <span className="flex flex-col text-[8px] leading-[4px] text-gray-300">
                       <span className={`${sortConfig.key === 'estimated_completion_date' && sortConfig.direction === 'asc' ? 'text-gray-700' : 'group-hover:text-gray-400'}`}>▲</span>
                       <span className={`${sortConfig.key === 'estimated_completion_date' && sortConfig.direction === 'desc' ? 'text-gray-700' : 'group-hover:text-gray-400'}`}>▼</span>
@@ -1167,7 +1233,11 @@ export default function ProjectsPage() {
                     {project.start_date ? formatDateIST(project.start_date) : '-'}
                   </td>
                   <td onClick={() => window.location.href = `/dashboard/projects/${project.id}`} className="px-3 py-3 whitespace-nowrap text-sm text-gray-600">
-                    {project.estimated_completion_date ? formatDateIST(project.estimated_completion_date) : '-'}
+                    {project.status === 'completed'
+                      ? (project.actual_completion_date
+                          ? formatDateIST(project.actual_completion_date)
+                          : (project.estimated_completion_date ? formatDateIST(project.estimated_completion_date) : '-'))
+                      : (project.estimated_completion_date ? formatDateIST(project.estimated_completion_date) : '-')}
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap text-right text-sm font-medium">
                     <div className="relative">
@@ -1202,6 +1272,20 @@ export default function ProjectsPage() {
                           )}
                           {(canEditProject || canDeleteProject) && (
                             <>
+                              {canEditProject && project.status === 'in_progress' && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveDropdown(null);
+                                    setActualCompletionDate(new Date().toISOString().split('T')[0]);
+                                    setCompletingProject({ id: project.id, title: project.title });
+                                  }}
+                                  className="flex items-center gap-2 w-full px-4 py-2 text-sm text-emerald-700 hover:bg-emerald-50 text-left font-medium"
+                                >
+                                  <FiCheckCircle className="w-4 h-4 text-emerald-600" />
+                                  Mark as Completed
+                                </button>
+                              )}
                               {canEditProject && (
                                 <Link
                                   href={`/dashboard/projects/${project.id}/edit`}
@@ -1234,6 +1318,52 @@ export default function ProjectsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {/* Mark as Completed Modal (asks for Actual Completion Date) */}
+      {completingProject && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !isCompleting && setCompletingProject(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-xl border border-gray-200 max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Mark Project as Completed</h3>
+              <p className="text-xs text-gray-500 mt-1 truncate">{completingProject.title}</p>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
+                Actual Completion Date *
+              </label>
+              <input
+                type="date"
+                value={actualCompletionDate}
+                onChange={(e) => setActualCompletionDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isCompleting}
+                onClick={() => setCompletingProject(null)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isCompleting || !actualCompletionDate}
+                onClick={handleCompleteProject}
+                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl transition-colors"
+              >
+                {isCompleting ? 'Saving...' : 'Confirm Completion'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
