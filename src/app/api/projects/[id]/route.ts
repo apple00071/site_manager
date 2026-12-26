@@ -150,15 +150,23 @@ export async function GET(
 
         const { data: phaseHistory } = await supabaseAdmin
             .from('audit_logs')
-            .select('id, action, actor_user_id, details, created_at, actor:actor_user_id(id, full_name, username, email)')
+            .select('id, action, actor_user_id, details, created_at')
             .eq('target_type', 'project')
             .eq('target_id', id)
             .eq('action', 'phase_change')
             .order('created_at', { ascending: false });
+        const actorIds = Array.from(new Set((phaseHistory || []).map((e: any) => e.actor_user_id).filter(Boolean)));
+        const { data: actorRows } = actorIds.length > 0
+            ? await supabaseAdmin.from('users').select('id, full_name, username, email').in('id', actorIds)
+            : { data: [] };
+        const actorMap = new Map((actorRows || []).map((u: any) => [u.id, u]));
 
         const projectWithCode = await attachProjectCodes({
             ...project,
-            phase_history: phaseHistory || [],
+            phase_history: (phaseHistory || []).map((e: any) => ({
+                ...e,
+                actor: e.actor_user_id ? (actorMap.get(e.actor_user_id) || null) : null,
+            })),
         });
         return NextResponse.json({ project: projectWithCode }, { status: 200 });
     } catch (err: any) {

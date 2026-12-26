@@ -411,7 +411,7 @@ export const VisitTab: React.FC<VisitTabProps> = ({
           {isAdmin && (
             <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 space-y-3">
               <h3 className="text-sm font-semibold text-gray-900 border-b border-gray-100 pb-2">
-                Project Activity (Admin)
+                Project Activity
               </h3>
               <div className="text-xs">
                 <span className="text-gray-500 block">Created By</span>
