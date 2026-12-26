@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiActivity, FiChevronDown, FiChevronRight } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiActivity, FiChevronDown, FiChevronRight, FiKey } from 'react-icons/fi';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -63,6 +63,30 @@ export default function UsersTab() {
             ...prev,
             [designation]: !prev[designation]
         }));
+    };
+
+    const handleForcePasswordChange = async (targetId: string, label: string) => {
+        const msg = targetId === 'all'
+            ? 'Force ALL users to change their password when they next open the site?'
+            : `Force ${label} to change their password when they next open the site?`;
+        if (!confirm(msg)) return;
+        try {
+            const res = await fetch('/api/admin/users', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: targetId, force_password_change: true }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                alert(data.error || 'Failed to force password change');
+                return;
+            }
+            alert(targetId === 'all'
+                ? 'Password change popup scheduled for all users.'
+                : `Password change popup scheduled for ${label}.`);
+        } catch {
+            alert('Error scheduling password change');
+        }
     };
 
     const handleToggleUserStatus = async (userId: string, currentActiveState: boolean) => {
@@ -204,12 +228,24 @@ export default function UsersTab() {
                     )}
                 </div>
 
-                <Link
-                    href="/dashboard/organization/new"
-                    className="w-full sm:w-auto btn-primary flex items-center justify-center gap-2 px-6 shadow-sm"
-                >
-                    <FiPlus className="h-4 w-4" /> <span>Add User</span>
-                </Link>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                    {isAdmin && (
+                        <button
+                            type="button"
+                            onClick={() => handleForcePasswordChange('all', 'all users')}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors cursor-pointer"
+                            title="Require all users to change their password on next visit"
+                        >
+                            <FiKey className="h-3.5 w-3.5" /> <span>Force Password Reset</span>
+                        </button>
+                    )}
+                    <Link
+                        href="/dashboard/organization/new"
+                        className="w-full sm:w-auto btn-primary flex items-center justify-center gap-2 px-6 shadow-sm"
+                    >
+                        <FiPlus className="h-4 w-4" /> <span>Add User</span>
+                    </Link>
+                </div>
             </div>
 
             {/* Desktop View: Table */}
@@ -303,6 +339,14 @@ export default function UsersTab() {
                                                             >
                                                                 <FiEdit2 className="h-4 w-4" />
                                                             </Link>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleForcePasswordChange(user.id, user.full_name || user.email)}
+                                                                className="flex items-center justify-center p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                                                                title="Force password change on next visit"
+                                                            >
+                                                                <FiKey className="h-4 w-4" />
+                                                            </button>
                                                         </div>
 
                                                         {/* Sleek Toggle Switch */}
@@ -409,6 +453,14 @@ export default function UsersTab() {
                                                     >
                                                         <FiEdit2 className="h-4 w-4" />
                                                     </Link>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleForcePasswordChange(user.id, user.full_name || user.email)}
+                                                        className="flex items-center justify-center p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                                                        title="Force password change"
+                                                    >
+                                                        <FiKey className="h-4 w-4" />
+                                                    </button>
                                                     {/* Toggle */}
                                                     <button
                                                         onClick={() => handleToggleUserStatus(user.id, user.is_active !== false)}

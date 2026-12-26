@@ -7,6 +7,7 @@ import { sendCustomWhatsAppNotification } from '@/lib/whatsapp';
 import { verifyPermission } from '@/lib/rbac';
 import { PERMISSION_NODES } from '@/lib/rbac-constants';
 import { getActiveBranch, canAccessBranch } from '@/lib/branch-helper';
+import { isSuperAdminUser } from '@/lib/branch-constants';
 
 // Force dynamic rendering - never cache user data
 export const dynamic = 'force-dynamic';
@@ -440,6 +441,48 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
+
+    // Force password change popup on next login/page open (for a specific user or all users)
+    if (body && body.force_password_change === true && body.id) {
+      if (body.id === 'all') {
+        if (!user.isAdmin) {
+          return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
+        }
+        let q = supabaseAdmin.from('users').update({ password_changed: false });
+        if (!isSuperAdminUser(user) && user.branch) {
+          q = q.eq('branch', user.branch);
+        } else {
+          q = q.not('id', 'is', null);
+        }
+        const { error: forceAllErr } = await q;
+        if (forceAllErr) {
+          return NextResponse.json({ error: forceAllErr.message || 'Failed to force password change' }, { status: 500 });
+        }
+        invalidateUsersCache();
+        return NextResponse.json({ success: true });
+      }
+
+      const { data: targetUser } = await supabaseAdmin
+        .from('users')
+        .select('id, branch')
+        .eq('id', body.id)
+        .maybeSingle();
+      if (!targetUser) {
+        return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      }
+      if (!canAccessBranch(user, (targetUser as any).branch)) {
+        return NextResponse.json({ error: 'Forbidden: User belongs to another branch' }, { status: 403 });
+      }
+      const { error: forceErr } = await supabaseAdmin
+        .from('users')
+        .update({ password_changed: false })
+        .eq('id', body.id);
+      if (forceErr) {
+        return NextResponse.json({ error: forceErr.message || 'Failed to force password change' }, { status: 500 });
+      }
+      invalidateUsersCache();
+      return NextResponse.json({ success: true });
+    }
 
     // Check if this is a toggle active status request
     if (body && typeof body.is_active === 'boolean' && Object.keys(body).length === 2 && body.id) {
