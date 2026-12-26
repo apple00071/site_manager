@@ -11,7 +11,7 @@ interface PasswordChangeModalProps {
 }
 
 export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalProps) {
-    const { signOut } = useAuth();
+    const { user, signOut } = useAuth();
     const router = useRouter();
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -131,10 +131,19 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
 
                 {/* Body */}
                 <form onSubmit={handleSubmit} className="p-6 space-y-5">
+                    <input
+                        type="text"
+                        name="username"
+                        autoComplete="username"
+                        value={user?.email || ''}
+                        readOnly
+                        className="sr-only"
+                        aria-hidden="true"
+                        tabIndex={-1}
+                    />
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                         <p className="text-sm text-amber-800">
-                            You are currently using a temporary password assigned during account creation.
-                            Please create a new, secure password to continue using the application.
+                            As part of regular account security, please update your password to continue using the application.
                         </p>
                     </div>
 
@@ -152,6 +161,8 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
                         <div className="relative">
                             <input
                                 type={showNew ? 'text' : 'password'}
+                                name="new-password"
+                                autoComplete="new-password"
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
                                 className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none transition-all text-sm pr-12"
@@ -192,6 +203,8 @@ export default function PasswordChangeModal({ onSuccess }: PasswordChangeModalPr
                         <div className="relative">
                             <input
                                 type={showConfirm ? 'text' : 'password'}
+                                name="confirm-password"
+                                autoComplete="new-password"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
                                 className={`w-full px-4 py-2.5 bg-gray-50 border rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none transition-all text-sm pr-12 ${confirmPassword && confirmPassword !== newPassword
