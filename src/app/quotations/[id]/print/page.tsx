@@ -152,7 +152,7 @@ export default function QuotationPrintPage() {
 
   const items: any[] = (quotation.quotation_items || []).sort((a: any, b: any) => a.sort_order - b.sort_order);
 
-  const handleDownloadPDF = async () => {
+  const handleDownloadPDF = async (mode: 'download' | 'share' = 'download') => {
     const element = pageRef.current || document.querySelector('.page');
     if (!element) return;
 
@@ -195,8 +195,13 @@ export default function QuotationPrintPage() {
 
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });
 
-      // Automatically trigger universal native share/download (works on Android APK, iOS, and browsers)
-      const shared = await shareOrDownloadPdfBlob(pdfBlob, filename, lead?.client_name ? `Quotation — ${lead.client_name}` : 'Quotation PDF');
+      // Trigger direct download (or native share/print when mode === 'share')
+      const shared = await shareOrDownloadPdfBlob(
+        pdfBlob,
+        filename,
+        lead?.client_name ? `Quotation — ${lead.client_name}` : 'Quotation PDF',
+        mode
+      );
       if (!shared && window.innerWidth < 800) {
         setPdfReadyFile(file);
       }
@@ -270,7 +275,7 @@ export default function QuotationPrintPage() {
         throw new Error(uploadData.error || 'Failed to upload PDF');
       }
 
-      // Send PDF via WhatsApp Wasender API
+      // Send PDF via WhatsApp API
       const sendRes = await fetch('/api/crm/send-whatsapp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -571,7 +576,7 @@ export default function QuotationPrintPage() {
               {isSendingWhatsApp ? '⏳ Sending...' : '💬 Send WhatsApp PDF'}
             </button>
             <button
-              onClick={handleDownloadPDF}
+              onClick={() => handleDownloadPDF('download')}
               disabled={isGeneratingPdf}
               style={{ background: '#4caf50', color: '#fff', border: 'none', borderRadius: '6px', padding: '8px 14px', fontWeight: 700, cursor: isGeneratingPdf ? 'not-allowed' : 'pointer', fontSize: '12px', opacity: isGeneratingPdf ? 0.7 : 1 }}
               title="Download identical PDF as seen on screen"
@@ -579,10 +584,11 @@ export default function QuotationPrintPage() {
               {isGeneratingPdf ? '⏳ Generating...' : '📥 Download PDF'}
             </button>
             <button
-              onClick={() => {
-                if (window.innerWidth < 800) {
-                  // Android webviews don't support window.print(). Route them to the share/download flow instead.
-                  handleDownloadPDF();
+              onClick={async () => {
+                const { Capacitor } = await import('@capacitor/core');
+                if (Capacitor.isNativePlatform()) {
+                  // Android WebView doesn't support window.print(); open native Share/Print sheet
+                  handleDownloadPDF('share');
                 } else {
                   window.print();
                 }

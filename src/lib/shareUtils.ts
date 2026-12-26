@@ -347,7 +347,8 @@ export const openQuotationPrint = (url: string) => {
 export const shareOrDownloadPdfBlob = async (
   blob: Blob,
   filename: string,
-  title: string = 'Quotation PDF'
+  title: string = 'Quotation PDF',
+  mode: 'download' | 'share' = 'download'
 ): Promise<boolean> => {
   const safeFilename = filename.replace(/[^\w.-]/g, '_');
 
@@ -355,9 +356,26 @@ export const shareOrDownloadPdfBlob = async (
   if (Capacitor.isNativePlatform()) {
     try {
       const { Filesystem, Directory } = await import('@capacitor/filesystem');
-      const { Share } = await import('@capacitor/share');
-
       const base64Data = await blobToBase64(blob);
+
+      if (mode === 'download') {
+        try {
+          await Filesystem.writeFile({
+            path: safeFilename,
+            data: base64Data,
+            directory: Directory.Documents,
+            recursive: true,
+          });
+          if (typeof window !== 'undefined') {
+            window.alert(`✅ Saved to Documents/${safeFilename}`);
+          }
+          return true;
+        } catch (docErr) {
+          console.warn('Saving to Documents failed, falling back to Share:', docErr);
+        }
+      }
+
+      const { Share } = await import('@capacitor/share');
 
       // Save to Cache so Android system share sheet / print can read it
       await Filesystem.writeFile({

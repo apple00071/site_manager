@@ -19,6 +19,9 @@ type UserWithRole = User & {
   full_name?: string;
   designation?: string;
   branch?: string;
+  isAdmin?: boolean;
+  roleName?: string;
+  permissions?: Record<string, boolean>;
 };
 
 type AuthContextType = {
@@ -83,15 +86,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (response.ok) {
               const data = await response.json();
               if (data.authenticated && data.user) {
+                const resolvedRole = data.user.role || data.user.user_metadata?.role || 'employee';
+                const resolvedIsAdmin = Boolean(data.user.isAdmin || resolvedRole === 'admin');
                 setUser({
                   id: data.user.id,
                   email: data.user.email,
-                  role: data.user.role || data.user.user_metadata?.role || 'employee',
+                  role: resolvedIsAdmin ? 'admin' : resolvedRole,
+                  roleName: data.user.roleName || resolvedRole,
+                  isAdmin: resolvedIsAdmin,
+                  permissions: data.user.permissions || (resolvedIsAdmin ? { '*': true } : undefined),
                   full_name: data.user.full_name || data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'User',
                   designation: data.user.designation || data.user.user_metadata?.designation || '',
                   branch: data.user.branch || data.user.user_metadata?.branch || undefined,
                 } as UserWithRole);
-                setIsAdmin((data.user.role || data.user.user_metadata?.role || 'employee') === 'admin');
+                setIsAdmin(resolvedIsAdmin);
                 setIsLoading(false);
                 return;
               }
@@ -108,16 +116,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const userData = await fetchUserRole(currentSession.user.id);
 
         if (userData) {
-          const userWithRole = {
+          const isRoleAdmin = (userData as any).role?.toLowerCase?.() === 'admin';
+          const userWithRole: UserWithRole = {
             ...currentSession.user,
             role: (userData as any).role as 'admin' | 'employee',
+            isAdmin: isRoleAdmin,
+            permissions: isRoleAdmin ? { '*': true } : undefined,
             full_name: (userData as any).full_name,
             designation: (userData as any).designation,
             branch: (userData as any).branch || currentSession.user.user_metadata?.branch || undefined,
           };
 
           setUser(userWithRole);
-          setIsAdmin(userWithRole.role === 'admin');
+          setIsAdmin(isRoleAdmin);
         } else {
           setUser({
             ...currentSession.user,

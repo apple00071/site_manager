@@ -74,17 +74,17 @@ function getCodeVariants(code: string): string[] {
 }
 
 /**
- * Get permissions from sessionStorage scoped by user ID
+ * Get permissions from localStorage scoped by user ID (persists across tabs/PWA launches)
  */
 function getCachedPermissions(userId?: string) {
     if (typeof window === 'undefined' || !userId) return null;
     try {
-        const cached = sessionStorage.getItem(`${CACHE_PREFIX}${userId}`);
+        const cached = localStorage.getItem(`${CACHE_PREFIX}${userId}`);
         if (!cached) return null;
 
         const { data, timestamp } = JSON.parse(cached);
         if (Date.now() - timestamp > CACHE_DURATION) {
-            sessionStorage.removeItem(`${CACHE_PREFIX}${userId}`);
+            localStorage.removeItem(`${CACHE_PREFIX}${userId}`);
             return null;
         }
         return data;
@@ -94,12 +94,12 @@ function getCachedPermissions(userId?: string) {
 }
 
 /**
- * Save permissions to sessionStorage scoped by user ID
+ * Save permissions to localStorage scoped by user ID
  */
 function setCachedPermissions(userId: string, data: any) {
     if (typeof window === 'undefined' || !userId) return;
     try {
-        sessionStorage.setItem(`${CACHE_PREFIX}${userId}`, JSON.stringify({
+        localStorage.setItem(`${CACHE_PREFIX}${userId}`, JSON.stringify({
             data,
             timestamp: Date.now()
         }));
@@ -191,10 +191,14 @@ export function useUserPermissions(): UseUserPermissionsReturn {
                 setState(prev => ({ ...prev, isLoading: true, error: null }));
             }
 
-            const fetchPromise = fetch('/api/rbac/user-permissions').then(async res => {
-                if (!res.ok) throw new Error('Failed to fetch permissions');
-                return res.json();
-            });
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 10000);
+            const fetchPromise = fetch('/api/rbac/user-permissions', { signal: controller.signal })
+                .then(async res => {
+                    if (!res.ok) throw new Error('Failed to fetch permissions');
+                    return res.json();
+                })
+                .finally(() => clearTimeout(timeoutId));
             pendingPermissionsRequest = fetchPromise;
 
             const data = await fetchPromise;
@@ -298,12 +302,12 @@ export function clearPermissionsCache(userId?: string) {
     if (typeof window !== 'undefined') {
         try {
             if (userId) {
-                sessionStorage.removeItem(`${CACHE_PREFIX}${userId}`);
+                localStorage.removeItem(`${CACHE_PREFIX}${userId}`);
             } else {
-                for (let i = sessionStorage.length - 1; i >= 0; i--) {
-                    const key = sessionStorage.key(i);
+                for (let i = localStorage.length - 1; i >= 0; i--) {
+                    const key = localStorage.key(i);
                     if (key && (key.startsWith(CACHE_PREFIX) || key === 'user_permissions_cache')) {
-                        sessionStorage.removeItem(key);
+                        localStorage.removeItem(key);
                     }
                 }
             }
