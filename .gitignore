@@ -54,6 +54,9 @@ next-env.d.ts
 !*.config.ts
 !*.config.mjs
 
+# Local backups
+backups/
+
 # Investigative scripts
 /*.js
 !next.config.js

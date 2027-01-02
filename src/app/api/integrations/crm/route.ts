@@ -22,6 +22,9 @@ const ALLOWED_UPDATE_COLUMNS = [
   'follow_up_3',
   'remarks',
   'branch',
+  'floor_plan_url',
+  'floor_plan_name',
+  'attachments',
 ] as const;
 
 function verifyApiKey(request: NextRequest): { ok: true } | { ok: false; status: number; error: string } {
@@ -182,6 +185,9 @@ export async function POST(request: NextRequest) {
     follow_up_3: String(body.follow_up_3 || '').trim(),
     remarks: String(body.remarks || '').trim(),
     branch,
+    ...(body.floor_plan_url ? { floor_plan_url: String(body.floor_plan_url).trim() } : {}),
+    ...(body.floor_plan_name ? { floor_plan_name: String(body.floor_plan_name).trim() } : {}),
+    ...(Array.isArray(body.attachments) ? { attachments: body.attachments } : {}),
   };
 
   const { data, error } = await supabaseAdmin
